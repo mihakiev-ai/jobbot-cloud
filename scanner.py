@@ -60,7 +60,7 @@ OK_LOCATIONS = ("київ", "kyiv", "вишневе", "бровари", "бор�
 
 FORM_HOSTS = (
     "tally.so", "docs.google.com/forms", "forms.gle", "typeform.com",
-    "jobs.lever.co", "boards.greenhouse.io", "jobs.ashbyhq.com",
+    "jobs.lever.co", "greenhouse.io", "jobs.ashbyhq.com",
     "apply.workable.com", "smartrecruiters.com", "bamboohr.com",
     "hurma.work", "peopleforce.io", "cleverstaff.net", "airtable.com/app",
 )
@@ -690,14 +690,12 @@ def run_scan(workspace="miltech"):
             ("TG MilTech", scan_telegram_miltech),
             ("Djinni", scan_djinni_miltech),
             ("Work.ua", lambda: scan_work_ua(["бпла", "miltech"])),
-            ("Jooble API", lambda: scan_jooble("miltech")),
         ]
     else:
         tasks = [
             ("Robota.ua", scan_robota_ua_agro),
             ("Work.ua Агро", lambda: scan_work_ua(["https://www.work.ua/jobs-kyiv-agriculture/", "https://www.work.ua/jobs-kyiv-agriculture/?page=2", "агродрон", "сільгосптехніка", "агро менеджер"], "Work.ua")),
             ("AgroRobota", scan_agrorobota),
-            ("Jooble API", lambda: scan_jooble("agro")),
         ]
 
     raw, errors, by_source = [], [], {}
