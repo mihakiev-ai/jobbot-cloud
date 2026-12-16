@@ -208,8 +208,9 @@ def run_scan(workspace="miltech"):
             seen.add(nu)
             continue
         seen.add(nu)
-        m = re.search(r"(\d{5,})", nu)
-        jid = m.group(1) if m else f"{workspace[:3]}_{int(datetime.now().timestamp())}_{added}"
+        mv = re.search(r"vacancy(\d+)", nu)
+        ms = re.findall(r"\d{5,}", nu)
+        jid = mv.group(1) if mv else (ms[-1] if ms else f"{workspace[:3]}_{int(datetime.now().timestamp())}_{added}")
         jobs.insert(0, {
             "id": str(jid), "workspace": workspace, "source": item["source"], "source_type": item["source_type"],
             "title": item["title"], "url": item["url"], "status": "new_triage", "has_file": False, "verified": False,

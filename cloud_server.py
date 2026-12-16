@@ -15,6 +15,14 @@ DEFAULT_QUOTA = {
     "last_auto_scan_date": "", "last_scan_report": {}, "resume_workspaces": [],
 }
 
+TASK_LABELS = {
+    "ai_triage": "Перевірка Потоку (Gemini)",
+    "ai_enrich": "Дописування описів (Gemini)",
+    "ai_rewrite": "Переписування листа (Gemini)",
+    "submit": "Відправка відгуків (DOU)",
+    "backup": "Резервна копія",
+}
+
 LOCK = threading.Lock()
 STATE_FLAGS = {"scan_miltech": False, "scan_agro": False, "ai_running": False, "send_running": False}
 
@@ -61,7 +69,7 @@ def enqueue_unique(task_type, ws="miltech", payload=None):
     if task_type in ("ai_triage", "ai_enrich", "backup"):
         if any(t.get("type") == task_type and t.get("ws") == ws for t in q):
             return False
-    storage.push_task(task_type, ws, payload or {})
+    storage.push_task(task_type, ws, payload or {}, label=TASK_LABELS.get(task_type, task_type))
     return True
 
 def apply_ai_items(ws, items):
@@ -174,15 +182,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "text/html; charset=utf-8", open(UI_HTML, "r", encoding="utf-8").read())
         elif parsed.path == "/api/state":
             mac = storage.get_mac_status()
-            mac["queue_len"] = len(storage.get_queue())
+            q_list = storage.get_queue()
+            active = storage.get_active_task()
+            mac["queue_len"] = len(q_list)
+            flags = dict(STATE_FLAGS)
+            if active and not active.get("stale"):
+                if active.get("type") == "submit":
+                    flags["send_running"] = True
+                elif str(active.get("type", "")).startswith("ai_"):
+                    flags["ai_running"] = True
             res = {
                 "jobs": storage.get_json(f"jobs:{ws}", []),
                 "quota": get_quota_status(),
-                "flags": STATE_FLAGS,
+                "flags": flags,
                 "log": storage.get_logs(),
                 "cloud": True,
                 "role": role,
                 "mac": mac,
+                "queue": q_list,
+                "active_task": active,
+                "history": storage.get_history(),
             }
             self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
         elif parsed.path == "/api/download_audit":
@@ -212,21 +231,38 @@ class Handler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/ai_triage":
             if enqueue_unique("ai_triage", ws):
                 storage.append_log(f"⏳ [{ws.upper()}] Перевірку Потоку додано в чергу для Mac.")
+            else:
+                resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_enrich":
             if enqueue_unique("ai_enrich", ws):
                 storage.append_log(f"⏳ [{ws.upper()}] Дописування описів додано в чергу для Mac.")
+            else:
+                resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_rewrite":
-            storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")})
+            storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")}, label=TASK_LABELS["ai_rewrite"])
             storage.append_log("⏳ Переписування листа додано в чергу для Mac.")
         elif parsed.path == "/api/submit":
             ids = body.get("ids", [])
             if ids:
-                storage.push_task("submit", body.get("ws", ws), {"ids": ids})
+                storage.push_task("submit", body.get("ws", ws), {"ids": ids}, label=f"Відправка {len(ids)} відгук(ів)")
                 storage.append_log(f"⏳ У чергу для Mac додано відправку {len(ids)} відгук(ів).")
         elif parsed.path == "/api/backup":
             enqueue_unique("backup", ws)
             storage.append_log("⏳ Запит на резервну копію додано в чергу для Mac.")
             resp = {"ok": True, "queued": True}
+        elif parsed.path == "/api/queue/clear":
+            storage.clear_queue()
+            storage.append_log("🧹 Чергу очікування очищено вручну.")
+        elif parsed.path == "/api/queue/clear_stale":
+            storage.set_active_task(None)
+            storage.append_log("🧹 Скинуто завислий статус задачі.")
+        elif parsed.path == "/api/queue/retry":
+            ttype = body.get("type")
+            tws = body.get("ws", ws)
+            tpay = body.get("payload") or {}
+            if ttype:
+                storage.push_task(ttype, tws, tpay, label=f"Повтор: {TASK_LABELS.get(ttype, ttype)}")
+                storage.append_log(f"↻ [{tws.upper()}] Повторний запуск: {TASK_LABELS.get(ttype, ttype)}")
         elif parsed.path == "/api/export_audit":
             resp = {"ok": True, "download_url": f"/api/download_audit?ws={ws}"}
         elif parsed.path == "/api/export_ai_pack":
@@ -258,5 +294,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     threading.Thread(target=daily_loop, daemon=True).start()
-    print(f"☁️ JobBot Cloud запущено на порті {port}")
+    print(f"☁️ JobBot Cloud запущено на порті {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

@@ -1,8 +1,21 @@
 import json, os, time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import requests
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def _now_kyiv():
+    try:
+        return datetime.now(ZoneInfo("Europe/Kyiv"))
+    except Exception:
+        return datetime.now()
+
+def now_hms():
+    return _now_kyiv().strftime("%H:%M:%S")
+
+def now_ymd_hm():
+    return _now_kyiv().strftime("%Y-%m-%d %H:%M")
 
 def _load_dotenv():
     p = os.path.join(BASE_DIR, ".env")
@@ -72,14 +85,19 @@ def set_json(key, data, mirror_local=True):
 def get_queue():
     return get_json("queue", [])
 
-def push_task(task_type, ws="miltech", payload=None):
+def clear_queue():
+    set_json("queue", [], mirror_local=False)
+
+def push_task(task_type, ws="miltech", payload=None, label=""):
     q = get_queue()
     task = {
         "id": f"t_{int(time.time() * 1000)}",
         "type": task_type,
         "ws": ws,
         "payload": payload or {},
-        "created_at": datetime.now().strftime("%H:%M:%S"),
+        "label": label,
+        "created_at": now_hms(),
+        "created_ts": time.time(),
     }
     q.append(task)
     set_json("queue", q, mirror_local=False)
@@ -93,21 +111,54 @@ def pop_task():
     set_json("queue", q, mirror_local=False)
     return task
 
+def set_active_task(info):
+    set_json("active_task", info or {}, mirror_local=False)
+
+def get_active_task():
+    info = get_json("active_task", {})
+    if not info or not info.get("id"):
+        return None
+    ts = info.get("updated_ts") or info.get("started_ts") or 0
+    if ts and (time.time() - ts) > 600:
+        info["stale"] = True
+    return info
+
+def add_history(entry):
+    hist = get_json("history", [])
+    hist.insert(0, entry)
+    if len(hist) > 25:
+        hist = hist[:25]
+    set_json("history", hist, mirror_local=False)
+
+def get_history():
+    return get_json("history", [])
+
 def append_log(msg):
     logs = get_json("log", [])
-    logs.append(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
-    if len(logs) > 50:
-        logs = logs[-50:]
+    logs.append(f"[{now_hms()}] {msg}")
+    if len(logs) > 60:
+        logs = logs[-60:]
     set_json("log", logs, mirror_local=False)
 
 def get_logs():
     return get_json("log", [])
 
-def touch_mac_ping():
-    set_json("mac_ping", {"ts": time.time(), "at": datetime.now().strftime("%H:%M:%S")}, mirror_local=False)
+def touch_mac_ping(chrome_ok=None, note=""):
+    prev = get_json("mac_ping", {}) if chrome_ok is None else {}
+    set_json("mac_ping", {
+        "ts": time.time(),
+        "at": now_hms(),
+        "chrome_ok": prev.get("chrome_ok") if chrome_ok is None else bool(chrome_ok),
+        "note": note,
+    }, mirror_local=False)
 
 def get_mac_status():
     info = get_json("mac_ping", {})
     ts = info.get("ts", 0)
     online = (time.time() - ts) < 180 if ts else False
-    return {"online": online, "last_seen": info.get("at", "")}
+    return {
+        "online": online,
+        "last_seen": info.get("at", ""),
+        "chrome_ok": bool(info.get("chrome_ok", False)) if online else False,
+        "note": info.get("note", ""),
+    }

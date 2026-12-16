@@ -232,7 +232,7 @@
 
 <div class="status-strip">
   <div><span id="q_dot" class="dot"></span><b id="q_state_txt">Готово до роботи</b></div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);"><span id="mac_badge" style="display:none;font-weight:600;"></span><span id="guest_badge" style="display:none;color:#FCD34D;font-weight:600;">👀 Тільки перегляд</span><span>4 Hydrogen: <b style="color:var(--text);" id="q_nums">0 / 12</b> (<span id="q_pct">60</span>%)</span></div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);"><span id="mac_badge" style="display:none;font-weight:600;"></span><button id="queue_btn" onclick="openQueueModal()" style="background:#1E293B;color:#E2E8F0;border:1px solid #334155;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">📋 Статус</button><span id="guest_badge" style="display:none;color:#FCD34D;font-weight:600;">👀 Тільки перегляд</span><span>4 Hydrogen: <b style="color:var(--text);" id="q_nums">0 / 12</b> (<span id="q_pct">60</span>%)</span></div>
 </div>
 
 <div class="actions-bar">
@@ -339,6 +339,17 @@
     <button class="t-round lg no" title="Пропустити (вліво)" onclick="tinderSwipe('no')">✕</button>
     <button class="t-round md top" title="Топ / підправити резюме (вгору)" onclick="tinderSwipe('top')">★</button>
     <button class="t-round lg yes" title="Податись (вправо)" onclick="tinderSwipe('yes')">✓</button>
+  </div>
+</div>
+
+
+<div id="queue_modal" class="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;align-items:center;justify-content:center;padding:12px;">
+  <div style="background:#0F172A;border:1px solid #334155;border-radius:16px;width:100%;max-width:680px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;color:#E2E8F0;box-shadow:0 20px 60px rgba(0,0,0,.55);">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #1E293B;">
+      <div style="font-weight:700;font-size:16px;">📋 Черга, статус Mac і діагностика</div>
+      <button onclick="closeQueueModal()" style="background:transparent;border:none;color:#94A3B8;font-size:20px;cursor:pointer;">✕</button>
+    </div>
+    <div id="queue_modal_body" style="padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;font-size:13px;"></div>
   </div>
 </div>
 
@@ -620,6 +631,7 @@ function renderCards(arr, targetId, mode, compMap) {
 async function loadAll() {
   const data = await (await fetch('/api/state?ws=' + WS)).json();
   JOBS = data.jobs || [];
+  updateQueueUI(data);
   IS_CLOUD = Boolean(data.cloud);
   ROLE = data.role || 'admin';
   const isGuest = ROLE === 'guest';
@@ -883,6 +895,168 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape') closeTinder();
   else if (e.key.toLowerCase() === 'z') tinderUndo();
 });
+
+
+let LAST_STATE = null;
+
+function escQ(v) {
+  return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function updateQueueUI(data) {
+  LAST_STATE = data;
+  const btn = document.getElementById('queue_btn');
+  if (!btn) return;
+  const mac = data.mac || {};
+  const q = data.queue || [];
+  const act = data.active_task || null;
+  const hist = data.history || [];
+  const lastH = hist[0] || null;
+  const mb = document.getElementById('mac_badge');
+  if (mb) mb.style.display = 'none';
+
+  if (act && !act.stale) {
+    const sec = Math.max(1, Math.round((Date.now()/1000) - (act.started_ts || Date.now()/1000)));
+    btn.style.borderColor = '#38BDF8';
+    btn.style.background = '#0C4A6E';
+    btn.style.color = '#E0F2FE';
+    btn.textContent = `⏳ ${act.label || 'Працює'} (${sec}с)` + (q.length ? ` · +${q.length}` : '');
+  } else if (IS_CLOUD && !mac.online) {
+    btn.style.borderColor = '#F59E0B';
+    btn.style.background = '#451A03';
+    btn.style.color = '#FDE68A';
+    btn.textContent = `🟠 Mac офлайн` + (q.length ? ` · черга: ${q.length}` : '');
+  } else if (IS_CLOUD && mac.online && mac.chrome_ok === false) {
+    btn.style.borderColor = '#EF4444';
+    btn.style.background = '#450A0A';
+    btn.style.color = '#FECACA';
+    btn.textContent = `⚠️ Chrome 9222 вимкнено` + (q.length ? ` · черга: ${q.length}` : '');
+  } else if (lastH && lastH.status === 'error') {
+    btn.style.borderColor = '#EF4444';
+    btn.style.background = '#2A1215';
+    btn.style.color = '#FCA5A5';
+    btn.textContent = `🔴 Є збій · 📋 Статус` + (q.length ? ` (${q.length})` : '');
+  } else {
+    btn.style.borderColor = '#334155';
+    btn.style.background = '#1E293B';
+    btn.style.color = '#86EFAC';
+    btn.textContent = `🟢 Mac + Chrome OK` + (q.length ? ` · черга: ${q.length}` : ' · 📋 Статус');
+  }
+
+  const modal = document.getElementById('queue_modal');
+  if (modal && modal.style.display === 'flex') renderQueueModal();
+}
+
+function openQueueModal() {
+  const m = document.getElementById('queue_modal');
+  if (!m) return;
+  m.style.display = 'flex';
+  renderQueueModal();
+}
+function closeQueueModal() {
+  const m = document.getElementById('queue_modal');
+  if (m) m.style.display = 'none';
+}
+
+async function clearQueueNow() {
+  await fetch('/api/queue/clear', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  toast('Чергу очищено ✓');
+  loadAll();
+}
+async function clearStaleNow() {
+  await fetch('/api/queue/clear_stale', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+  toast('Завислий статус скинуто ✓');
+  loadAll();
+}
+async function retryHistoryIdx(idx) {
+  const hist = (LAST_STATE && LAST_STATE.history) || [];
+  const h = hist[idx];
+  if (!h) return;
+  await fetch('/api/queue/retry', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ type: h.type, ws: h.ws, payload: h.payload || {} })
+  });
+  toast('Додано на повторний запуск ✓');
+  loadAll();
+}
+
+function renderQueueModal() {
+  const box = document.getElementById('queue_modal_body');
+  if (!box || !LAST_STATE) return;
+  const mac = LAST_STATE.mac || {};
+  const q = LAST_STATE.queue || [];
+  const act = LAST_STATE.active_task || null;
+  const hist = LAST_STATE.history || [];
+  const logs = (LAST_STATE.log || []).slice(-18).reverse();
+  const isAdmin = ROLE !== 'guest';
+
+  let html = '';
+  const macTxt = mac.online ? `🟢 Онлайн (${escQ(mac.last_seen)})` : `🟠 Офлайн (останній зв'язок: ${escQ(mac.last_seen || 'невідомо')})`;
+  const chrTxt = mac.online ? (mac.chrome_ok ? '🟢 Підключено (9222)' : '🔴 Немає звʼязку (порт 9222)') : '⚪ Чекає Mac';
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Mac-курʼєр</div><div style="font-weight:600;margin-top:3px;">${macTxt}</div></div>
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Chrome для бота</div><div style="font-weight:600;margin-top:3px;">${chrTxt}</div></div>
+  </div>`;
+
+  html += `<div style="background:#1E293B;padding:12px;border-radius:10px;border:1px solid ${act ? '#0284C7' : '#334155'};">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <b style="color:#38BDF8;">Зараз у роботі</b>
+      ${act && act.stale && isAdmin ? `<button onclick="clearStaleNow()" style="background:#7F1D1D;color:#FECACA;border:none;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;">Скинути зависання</button>` : ''}
+    </div>`;
+  if (act) {
+    const sec = Math.max(1, Math.round((Date.now()/1000) - (act.started_ts || Date.now()/1000)));
+    html += `<div style="font-weight:600;">⏳ ${escQ(act.label)} (${escQ((act.ws||'').toUpperCase())}) · ${sec} сек</div>
+             <div style="color:#94A3B8;margin-top:4px;">Крок: ${escQ(act.step || 'Виконується...')}</div>`;
+  } else {
+    html += `<div style="color:#94A3B8;">Зараз вільний — чекає команди.</div>`;
+  }
+  html += `</div>`;
+
+  html += `<div style="background:#1E293B;padding:12px;border-radius:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <b>Черга очікування (${q.length})</b>
+      ${q.length && isAdmin ? `<button onclick="clearQueueNow()" style="background:#334155;color:#E2E8F0;border:none;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer;">Очистити чергу</button>` : ''}
+    </div>`;
+  if (!q.length) {
+    html += `<div style="color:#94A3B8;">Черга порожня.</div>`;
+  } else {
+    html += q.map((t, i) => `<div style="padding:6px 0;border-top:1px solid #334155;display:flex;justify-content:space-between;">
+      <span>#${i+1} ${escQ(t.label || t.type)} <b>(${escQ((t.ws||'').toUpperCase())})</b></span>
+      <span style="color:#94A3B8;">${escQ(t.created_at)}</span>
+    </div>`).join('');
+  }
+  html += `</div>`;
+
+  html += `<div style="background:#1E293B;padding:12px;border-radius:10px;">
+    <b style="display:block;margin-bottom:6px;">Останні запуски та помилки</b>`;
+  if (!hist.length) {
+    html += `<div style="color:#94A3B8;">Ще немає завершених запусків після оновлення.</div>`;
+  } else {
+    html += hist.slice(0, 12).map((h, idx) => {
+      const col = h.status === 'ok' ? '#4ADE80' : (h.status === 'paused' ? '#FBBF24' : '#F87171');
+      const icon = h.status === 'ok' ? '✅' : (h.status === 'paused' ? '⏸' : '❌');
+      const retryBtn = (isAdmin && h.status !== 'ok') ? `<button onclick="retryHistoryIdx(${idx})" style="background:#0EA5E9;color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer;margin-left:8px;">↻ Повторити</button>` : '';
+      const dbg = h.debug ? `<details style="margin-top:4px;"><summary style="color:#94A3B8;cursor:pointer;font-size:11px;">Технічні деталі</summary><pre style="white-space:pre-wrap;font-size:11px;background:#0F172A;padding:8px;border-radius:6px;margin:4px 0 0;color:#CBD5E1;max-height:140px;overflow:auto;">${escQ(h.debug)}</pre></details>` : '';
+      return `<div style="padding:8px 0;border-top:1px solid #334155;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <span style="color:${col};font-weight:600;">${icon} ${escQ(h.label || h.type)} (${escQ((h.ws||'').toUpperCase())})</span>
+          <span style="color:#94A3B8;font-size:11px;white-space:nowrap;">${escQ(h.finished_at)} · ${escQ(h.duration_s)}с ${retryBtn}</span>
+        </div>
+        <div style="margin-top:3px;color:#E2E8F0;">${escQ(h.message)}</div>
+        ${dbg}
+      </div>`;
+    }).join('');
+  }
+  html += `</div>`;
+
+  html += `<details style="background:#0B1120;padding:10px 12px;border-radius:10px;border:1px solid #1E293B;">
+    <summary style="cursor:pointer;color:#94A3B8;font-weight:600;">Живий лог (${logs.length})</summary>
+    <div style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.5;color:#CBD5E1;">${logs.map(escQ).join('<br>')}</div>
+  </details>`;
+
+  box.innerHTML = html;
+}
 
 </script>
 </body>
