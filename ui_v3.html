@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>JobBot — MilTech & Агро</title>
+<style>
+  :root {
+    --bg:#0B0D12; --surface:#131722; --surface2:#191F2E; --border:rgba(255,255,255,0.08);
+    --text:#F1F5F9; --muted:#94A3B8; --dim:#64748B;
+    --blue:#3B82F6; --green:#22C55E; --amber:#F59E0B; --red:#EF4444;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;
+    background:var(--bg); color:var(--text); margin:0;
+    padding:max(14px, env(safe-area-inset-top)) 14px calc(92px + env(safe-area-inset-bottom));
+    max-width:860px; margin-inline:auto;
+  }
+  .header { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .seg { display:flex; flex:1; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:4px; }
+  .seg-btn {
+    flex:1; border:none; background:transparent; color:var(--muted); border-radius:10px;
+    padding:10px 8px; font-size:14px; font-weight:600; cursor:pointer; transition:all .15s;
+  }
+  .seg-btn.active { background:#232A3B; color:#fff; box-shadow:0 1px 4px rgba(0,0,0,0.35); }
+  .icon-btn {
+    width:44px; height:44px; border-radius:12px; border:1px solid var(--border);
+    background:var(--surface); color:var(--text); font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  }
+  .status-strip {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    background:var(--surface); border:1px solid var(--border); border-radius:13px;
+    padding:10px 14px; margin-bottom:12px; font-size:13px;
+  }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--green); }
+  .dot.paused { background:var(--amber); }
+  .dot.busy { background:var(--blue); animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .actions-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .btn {
+    border:1px solid transparent; border-radius:11px; padding:10px 14px; font-size:14px;
+    font-weight:600; cursor:pointer; min-height:42px; display:inline-flex; align-items:center;
+    justify-content:center; gap:6px; transition:opacity .15s, transform .08s;
+  }
+  .btn:active { transform:scale(0.98); }
+  .btn-primary { background:var(--blue); color:#fff; }
+  .btn-green { background:#16A34A; color:#fff; }
+  .btn-soft { background:var(--surface2); color:#E2E8F0; border-color:var(--border); }
+  .btn-ghost { background:transparent; color:var(--muted); border-color:var(--border); }
+  .btn-sm { min-height:36px; padding:7px 11px; font-size:13px; border-radius:9px; }
+  .live-pill {
+    background:#101521; border:1px solid var(--border); border-radius:11px;
+    padding:8px 12px; margin-bottom:12px; font-size:12.5px; color:#CBD5E1;
+    display:none; cursor:pointer;
+  }
+  .card {
+    background:var(--surface); border:1px solid var(--border); border-radius:16px;
+    padding:16px; margin-bottom:12px; position:relative;
+  }
+  .card-top { display:flex; align-items:flex-start; gap:10px; margin-bottom:10px; }
+  .chk { width:20px; height:20px; accent-color:var(--blue); margin-top:2px; flex-shrink:0; cursor:pointer; }
+  .title-wrap { flex:1; min-width:0; }
+  .card-title { font-size:16px; font-weight:650; line-height:1.35; letter-spacing:-0.01em; }
+  .score {
+    padding:4px 9px; border-radius:9px; font-size:12.5px; font-weight:700; flex-shrink:0;
+    background:rgba(148,163,184,0.14); color:#CBD5E1;
+  }
+  .score.hi { background:rgba(34,197,94,0.16); color:#4ADE80; }
+  .score.mid { background:rgba(59,130,246,0.18); color:#60A5FA; }
+  .score.lo { background:rgba(245,158,11,0.16); color:#FBBF24; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .chip {
+    padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:600;
+    background:rgba(255,255,255,0.06); color:#CBD5E1;
+  }
+  .chip.green { background:rgba(34,197,94,0.14); color:#86EFAC; }
+  .chip.blue { background:rgba(59,130,246,0.15); color:#93C5FD; }
+  .chip.amber { background:rgba(245,158,11,0.16); color:#FCD34D; }
+  .chip.red { background:rgba(239,68,68,0.16); color:#FCA5A5; }
+  .chip.purple { background:rgba(168,85,247,0.16); color:#D8B4FE; }
+  .summary-box {
+    background:rgba(255,255,255,0.025); border:1px solid var(--border); border-radius:12px;
+    padding:11px 13px; margin-bottom:10px; font-size:13.5px; line-height:1.5; color:#DCE3EE;
+  }
+  .summary-label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--dim); margin-bottom:4px; }
+  .insight-row { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); font-size:13px; color:#FDE68A; }
+  .cv-box {
+    background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.28); border-radius:11px;
+    padding:9px 12px; margin-bottom:10px; font-size:13px; color:#FDE68A;
+  }
+  .alert-box {
+    background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.28); border-radius:11px;
+    padding:10px 12px; margin-bottom:10px; font-size:13px; color:#FCA5A5;
+  }
+  .letter-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .letter-lbl { font-size:12px; font-weight:600; color:var(--muted); }
+  .saved-hint { font-size:11.5px; color:#4ADE80; opacity:0; transition:opacity .2s; margin-left:8px; }
+  textarea, input[type="text"] {
+    width:100%; background:#0B0D12; color:#F8FAFC; border:1px solid rgba(255,255,255,0.11);
+    border-radius:11px; padding:11px 12px; font-size:15px; line-height:1.45; font-family:inherit; resize:vertical;
+  }
+  textarea:focus, input[type="text"]:focus { outline:none; border-color:var(--blue); }
+  .card-foot { display:flex; align-items:center; gap:8px; margin-top:11px; position:relative; }
+  .card-foot .main-act { flex:1; }
+  .menu-wrap { position:relative; }
+  .menu-pop {
+    display:none; position:absolute; right:0; bottom:46px; min-width:210px;
+    background:#1C2233; border:1px solid rgba(255,255,255,0.12); border-radius:12px;
+    padding:6px; box-shadow:0 12px 32px rgba(0,0,0,0.6); z-index:40;
+  }
+  .menu-pop.open { display:block; }
+  .menu-item {
+    width:100%; text-align:left; background:transparent; border:none; color:#E2E8F0;
+    padding:10px 12px; border-radius:8px; font-size:13.5px; cursor:pointer; display:block;
+  }
+  .menu-item:hover { background:rgba(255,255,255,0.08); }
+  .empty { text-align:center; padding:42px 18px; color:var(--muted); font-size:14px; }
+  .bottom-nav {
+    position:fixed; left:0; right:0; bottom:0; z-index:50;
+    background:rgba(11,13,18,0.88); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-top:1px solid var(--border); display:flex; justify-content:center;
+    padding:6px 8px calc(8px + env(safe-area-inset-bottom));
+  }
+  .bottom-inner { display:flex; width:100%; max-width:860px; gap:4px; }
+  .nav-item {
+    flex:1; text-align:center; padding:6px 4px; border-radius:11px;
+    color:var(--muted); font-size:11.5px; font-weight:600; cursor:pointer;
+  }
+  .nav-item.active { background:rgba(59,130,246,0.16); color:#fff; }
+  .nav-cnt { display:block; font-size:16px; font-weight:700; margin-bottom:1px; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  .modal {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:90;
+    padding:16px; align-items:flex-end; justify-content:center; backdrop-filter:blur(4px);
+  }
+  .modal.open { display:flex; }
+  @media (min-width:640px) { .modal { align-items:center; } }
+  .modal-box {
+    background:#151A27; border:1px solid rgba(255,255,255,0.12); border-radius:18px;
+    padding:18px; width:100%; max-width:560px; max-height:85vh; overflow-y:auto;
+  }
+  .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .modal-title { font-size:17px; font-weight:700; margin:0; }
+  .set-block { background:rgba(255,255,255,0.03); border:1px solid var(--border); border-radius:13px; padding:13px; margin-bottom:12px; }
+  .set-title { font-size:13px; font-weight:700; color:#E2E8F0; margin-bottom:8px; }
+  .progress { height:7px; background:#232A3B; border-radius:99px; overflow:hidden; margin:8px 0; }
+  .progress-fill { height:100%; background:linear-gradient(90deg,#38BDF8,#3B82F6); transition:width .3s; }
+  .toast {
+    position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:#1E293B; color:#fff; border:1px solid rgba(255,255,255,0.14); padding:10px 16px;
+    border-radius:999px; font-size:13.5px; font-weight:600; z-index:120; display:none;
+    box-shadow:0 8px 24px rgba(0,0,0,0.5); max-width:90vw; text-align:center;
+  }
+
+  .t-modal {
+    display:none; position:fixed; inset:0; z-index:110; background:#090B10;
+    flex-direction:column; padding:max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+  }
+  .t-modal.open { display:flex; }
+  .t-top {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    max-width:460px; width:100%; margin:0 auto 10px;
+  }
+  .t-pill {
+    font-size:12px; font-weight:700; padding:5px 10px; border-radius:999px;
+    background:rgba(245,158,11,0.16); color:#FCD34D; border:1px solid rgba(245,158,11,0.3);
+  }
+  .t-stats {
+    display:flex; justify-content:center; gap:14px; font-size:12.5px; color:var(--muted);
+    max-width:460px; width:100%; margin:0 auto 12px;
+  }
+  .t-stage {
+    position:relative; flex:1; max-width:460px; width:100%; margin:0 auto;
+    display:flex; align-items:stretch; justify-content:center; min-height:360px;
+  }
+  .t-back {
+    position:absolute; inset:10px 10px 0 10px; background:#111520; border:1px solid var(--border);
+    border-radius:22px; transform:scale(0.95) translateY(8px); opacity:0.6; pointer-events:none;
+  }
+  .t-card {
+    position:relative; z-index:2; width:100%; background:linear-gradient(180deg,#161B29 0%,#121622 100%);
+    border:1px solid rgba(255,255,255,0.12); border-radius:22px; padding:18px;
+    display:flex; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    box-shadow:0 18px 40px rgba(0,0,0,0.55); user-select:none; touch-action:pan-y;
+    will-change:transform;
+  }
+  .t-stamp {
+    position:absolute; top:20px; z-index:5; padding:6px 14px; border-radius:10px;
+    font-size:18px; font-weight:800; letter-spacing:0.06em; border:3px solid; opacity:0;
+    pointer-events:none; transition:opacity .08s;
+  }
+  .t-stamp.yes { left:18px; color:#4ADE80; border-color:#4ADE80; transform:rotate(-12deg); background:rgba(22,163,74,0.12); }
+  .t-stamp.no { right:18px; color:#F87171; border-color:#F87171; transform:rotate(12deg); background:rgba(239,68,68,0.12); }
+  .t-stamp.top { left:50%; top:42%; transform:translate(-50%,-50%); color:#FBBF24; border-color:#FBBF24; background:rgba(245,158,11,0.15); }
+  .t-controls {
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    max-width:460px; width:100%; margin:14px auto 0;
+  }
+  .t-round {
+    border-radius:50%; border:1px solid rgba(255,255,255,0.12); background:var(--surface);
+    color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    font-size:22px; font-weight:700; transition:transform .1s;
+  }
+  .t-round:active { transform:scale(0.92); }
+  .t-round.lg { width:62px; height:62px; }
+  .t-round.md { width:50px; height:50px; font-size:18px; }
+  .t-round.no { color:#F87171; border-color:rgba(239,68,68,0.35); background:rgba(239,68,68,0.1); }
+  .t-round.top { color:#FBBF24; border-color:rgba(245,158,11,0.35); background:rgba(245,158,11,0.1); }
+  .t-round.yes { color:#4ADE80; border-color:rgba(34,197,94,0.35); background:rgba(34,197,94,0.12); }
+  .t-letter-box {
+    margin-top:10px; background:#0B0D12; border:1px solid var(--border); border-radius:12px;
+    padding:10px 12px; font-size:13.5px; line-height:1.48; color:#CBD5E1; white-space:pre-wrap;
+  }
+
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="seg">
+    <button id="ws_miltech" class="seg-btn active" onclick="switchWS('miltech')">🛡️ MilTech</button>
+    <button id="ws_agro" class="seg-btn" onclick="switchWS('agro')">🌾 Агро</button>
+  </div>
+  <button class="btn btn-soft btn-sm" style="min-height:44px;white-space:nowrap;" onclick="openTinder()">🃏 Тіндер</button>
+  <button class="icon-btn" title="Налаштування й інструменти" onclick="openSettings()">⚙️</button>
+</div>
+
+<div class="status-strip">
+  <div><span id="q_dot" class="dot"></span><b id="q_state_txt">Готово до роботи</b></div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);"><span id="mac_badge" style="display:none;font-weight:600;"></span><span id="guest_badge" style="display:none;color:#FCD34D;font-weight:600;">👀 Тільки перегляд</span><span>4 Hydrogen: <b style="color:var(--text);" id="q_nums">0 / 12</b> (<span id="q_pct">60</span>%)</span></div>
+</div>
+
+<div class="actions-bar">
+  <button id="scan_btn" class="btn btn-primary" onclick="scanNow()">Знайти нові</button>
+  <button id="ai_btn" class="btn btn-soft" onclick="runFlowAI()">Перевірити потік</button>
+  <button id="enrich_btn" class="btn btn-soft" style="display:none;" onclick="runEnrich()">Дописати описи (<span id="no_sum_cnt">0</span>)</button>
+  <button id="send_sel_btn" class="btn btn-green" style="display:none;" onclick="submitSelected()">Надіслати вибрані (<span id="sel_cnt">0</span>)</button>
+</div>
+
+<div id="live_pill" class="live-pill" onclick="openSettings()"></div>
+
+<div id="p_flow" class="panel"><div id="list_flow"></div></div>
+<div id="p_selected" class="panel active"><div id="list_selected"></div></div>
+<div id="p_attn" class="panel"><div id="list_attn"></div></div>
+<div id="p_sent" class="panel"><div id="list_sent"></div></div>
+
+<div class="bottom-nav">
+  <div class="bottom-inner">
+    <div class="nav-item" id="tab_flow" onclick="showTab('p_flow', this)"><span class="nav-cnt" id="n_flow">0</span>Потік</div>
+    <div class="nav-item active" id="tab_selected" onclick="showTab('p_selected', this)"><span class="nav-cnt" id="n_selected">0</span>Відібрані</div>
+    <div class="nav-item" id="tab_attn" onclick="showTab('p_attn', this)"><span class="nav-cnt" id="n_attn">0</span>Увага</div>
+    <div class="nav-item" id="tab_sent" onclick="showTab('p_sent', this)"><span class="nav-cnt" id="n_sent">0</span>Подані</div>
+  </div>
+</div>
+
+<div id="settings_modal" class="modal" onclick="if(event.target===this) closeModal('settings_modal')">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 class="modal-title">Налаштування й інструменти</h3>
+      <button class="icon-btn" style="width:36px;height:36px;" onclick="closeModal('settings_modal')">✕</button>
+    </div>
+
+    <div class="set-block">
+      <div class="set-title">Ліміт Gemini для бота (5-годинне вікно)</div>
+      <div style="font-size:12.5px;color:var(--muted);">Решта квоти лишається тобі на особисті чати. Автоскан щодня о 08:00.</div>
+      <div class="progress"><div id="q_bar" class="progress-fill" style="width:0%"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <span style="font-size:13px;">Бюджет бота: <b id="q_slider_lbl">60</b>%</span>
+        <input type="range" id="q_slider" min="10" max="100" step="5" value="60" style="max-width:200px;accent-color:#3B82F6;"
+          oninput="document.getElementById('q_slider_lbl').textContent=this.value" onchange="saveQuotaPct(this.value)">
+      </div>
+    </div>
+
+    <div class="set-block">
+      <div class="set-title">Робота з ШІ-помічником</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary" onclick="exportAiPack()">Зібрати пакет для ШІ (код + стан + логи)</button>
+        <button class="btn btn-soft" onclick="makeBackupNow()">Зробити резервну копію зараз</button>
+        <button class="btn btn-soft" onclick="exportAudit()">Вивантажити вакансії на перевірку</button>
+        <button class="btn btn-soft" onclick="closeModal('settings_modal'); openModal('import_modal')">Застосувати список рішень із чату</button>
+        <button class="btn btn-ghost" onclick="closeModal('settings_modal'); openRejected()">Архів відхилених (<span id="n_rej">0</span>)</button>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <div class="set-title">Останні події</div>
+      <div id="full_log" style="font-family:ui-monospace,monospace;font-size:11.5px;color:var(--muted);max-height:160px;overflow-y:auto;line-height:1.5;">Поки що порожньо</div>
+    </div>
+  </div>
+</div>
+
+<div id="import_modal" class="modal" onclick="if(event.target===this) closeModal('import_modal')">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 class="modal-title">Застосувати рішення від ШІ</h3>
+      <button class="icon-btn" style="width:36px;height:36px;" onclick="closeModal('import_modal')">✕</button>
+    </div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px;">Встав сюди готовий блок відповідей із чату — бот сам оновить оцінки, описи, листи та статуси.</div>
+    <textarea id="ai_input" rows="8" placeholder="Встав блок відповідей сюди..."></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="btn btn-ghost" onclick="closeModal('import_modal')">Скасувати</button>
+      <button class="btn btn-green" onclick="importAI()">Застосувати</button>
+    </div>
+  </div>
+</div>
+
+<div id="rej_modal" class="modal" onclick="if(event.target===this) closeModal('rej_modal')">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 class="modal-title">Відхилені вакансії</h3>
+      <button class="icon-btn" style="width:36px;height:36px;" onclick="closeModal('rej_modal')">✕</button>
+    </div>
+    <div id="list_rej"></div>
+  </div>
+</div>
+
+
+<div id="tinder_modal" class="t-modal">
+  <div class="t-top">
+    <div>
+      <span class="t-pill">Тест · Без змін у базі</span>
+      <span id="t_prog" style="font-size:13px;color:var(--muted);margin-left:8px;">0 / 0</span>
+    </div>
+    <button class="icon-btn" style="width:38px;height:38px;" onclick="closeTinder()">✕</button>
+  </div>
+  <div class="t-stats">
+    <span>✕ Пропущено: <b id="ts_no" style="color:#F87171;">0</b></span>
+    <span>★ В топ: <b id="ts_top" style="color:#FBBF24;">0</b></span>
+    <span>✓ Податись: <b id="ts_yes" style="color:#4ADE80;">0</b></span>
+  </div>
+  <div id="t_stage" class="t-stage"></div>
+  <div id="t_controls" class="t-controls">
+    <button class="t-round md" title="Повернути попередню" onclick="tinderUndo()">↺</button>
+    <button class="t-round lg no" title="Пропустити (вліво)" onclick="tinderSwipe('no')">✕</button>
+    <button class="t-round md top" title="Топ / підправити резюме (вгору)" onclick="tinderSwipe('top')">★</button>
+    <button class="t-round lg yes" title="Податись (вправо)" onclick="tinderSwipe('yes')">✓</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let WS = localStorage.getItem('jobbot_ws') || 'miltech';
+let JOBS = [], SEL = new Set(), IS_CLOUD = false, ROLE = 'admin';
+
+const STATUS_UA = {
+  new_triage: ['У потоці', 'blue'],
+  ready_to_send: ['Готова до подачі', 'green'],
+  needs_review: ['Потребує перевірки', 'amber'],
+  external_pending: ['Зовнішній сайт', 'blue'],
+  paused_captcha: ['Потрібна капча', 'red'],
+  paused_question: ['Питання в анкеті', 'red'],
+  sent: ['Подано', 'green'],
+  already_applied: ['Вже подано', 'green'],
+  rejected: ['Відхилено', ''],
+};
+
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(window._tt); window._tt = setTimeout(() => t.style.display = 'none', 2800);
+}
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function openSettings() { openModal('settings_modal'); }
+function findJob(id) { return JOBS.find(x => String(x.id) === String(id)); }
+
+function extractCompany(title) {
+  const t = (title || '').trim();
+  let m = t.match(/\sв\s([^,]+?)(?:,|$)/i) || t.match(/\s(?:at|@|—)\s([^,]+?)(?:,|$)/i);
+  if (m) return m[1].trim();
+  m = t.match(/^([A-Za-zА-Яа-яІіЇїЄє0-9/ ]{2,26})\s+-\s+/);
+  if (m) return m[1].trim();
+  m = t.match(/\(([^()]{2,30})\)\s*$/);
+  if (m && !/miltech|r&d|uav|київ|область|simulation/i.test(m[1])) return m[1].trim();
+  return '';
+}
+
+function companyCounts(arr) {
+  const map = {};
+  arr.forEach(j => {
+    const c = extractCompany(j.title).toLowerCase();
+    if (c) map[c] = (map[c] || 0) + 1;
+  });
+  return map;
+}
+
+function parseScoreNum(s) {
+  const m = String(s || '').match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function parseSalary(j) {
+  const txt = `${j.title || ''} ${(j.desc || '').slice(0, 120)}`;
+  const m = txt.match(/\$\s?\d[\d\s–-]{2,12}|\d[\d\s]{2,6}\s?\$/);
+  return m ? m[0].trim() : '';
+}
+
+function switchWS(ws) {
+  WS = ws; SEL.clear(); localStorage.setItem('jobbot_ws', ws);
+  document.getElementById('ws_miltech').classList.toggle('active', ws === 'miltech');
+  document.getElementById('ws_agro').classList.toggle('active', ws === 'agro');
+  loadAll();
+}
+
+function showTab(id, el) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active'); document.getElementById(id).classList.add('active');
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function toggleSel(id, ch) {
+  if (ch) SEL.add(String(id)); else SEL.delete(String(id));
+  updateSelBtn();
+}
+function updateSelBtn() {
+  const btn = document.getElementById('send_sel_btn');
+  document.getElementById('sel_cnt').textContent = SEL.size;
+  btn.style.display = SEL.size > 0 ? 'inline-flex' : 'none';
+}
+
+function toggleMenu(id, ev) {
+  ev.stopPropagation();
+  const el = document.getElementById('menu_' + id);
+  const was = el.classList.contains('open');
+  document.querySelectorAll('.menu-pop.open').forEach(x => x.classList.remove('open'));
+  if (!was) el.classList.add('open');
+}
+document.addEventListener('click', () => document.querySelectorAll('.menu-pop.open').forEach(x => x.classList.remove('open')));
+
+async function saveQuotaPct(val) {
+  await fetch('/api/quota', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({max_usage_pct: Number(val)}) });
+  toast(`Бюджет бота: ${val}%`); loadAll();
+}
+async function scanNow() {
+  await fetch('/api/scan?ws=' + WS, { method:'POST' });
+  toast('Сканую сайти. Нові підуть у Потік...'); setTimeout(loadAll, 1500);
+}
+async function runFlowAI() {
+  await fetch('/api/ai_triage?ws=' + WS, { method:'POST' });
+  toast('Запустив перевірку Потоку в 4 Hydrogen'); setTimeout(loadAll, 1200);
+}
+async function runEnrich() {
+  await fetch('/api/ai_enrich?ws=' + WS, { method:'POST' });
+  toast('Дописую описи й оцінку резюме...'); setTimeout(loadAll, 1200);
+}
+async function rewriteJob(id) {
+  await fetch('/api/ai_rewrite', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ws: WS, id}) });
+  toast('Переписую лист і опис у 4 Hydrogen...'); setTimeout(loadAll, 1200);
+}
+async function focusJob(id) {
+  const j = findJob(id); if (!j) return;
+  if (IS_CLOUD || ROLE === 'guest') { window.open(j.url, '_blank'); return; }
+  await fetch('/api/focus', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: j.url, id: j.id}) });
+}
+async function copyLetter(id) {
+  const j = findJob(id); if (!j || !(j.letter||'').trim()) return toast('Лист ще порожній');
+  try { await navigator.clipboard.writeText(j.letter.trim()); toast('Лист скопійовано ✓'); }
+  catch { toast('Не вдалося скопіювати з цього браузера'); }
+}
+async function openAndCopy(id) {
+  const j = findJob(id); if (!j) return;
+  if (IS_CLOUD || ROLE === 'guest') window.open(j.url, '_blank');
+  if ((j.letter || '').trim()) { try { await navigator.clipboard.writeText(j.letter.trim()); } catch {} }
+  if (!IS_CLOUD && ROLE !== 'guest') await focusJob(id);
+  toast((j.letter || '').trim() ? 'Сторінку відкрито, лист скопійовано ✓' : 'Сторінку відкрито');
+}
+async function updateJob(id, patch, hintId) {
+  await fetch('/api/update', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ws: WS, id, ...patch}) });
+  if (hintId) {
+    const h = document.getElementById(hintId);
+    if (h) { h.style.opacity = '1'; setTimeout(() => h.style.opacity = '0', 1400); }
+  }
+  const j = findJob(id);
+  if (j) Object.assign(j, patch);
+  if (patch.status) { SEL.delete(String(id)); updateSelBtn(); loadAll(); }
+}
+async function submitJobs(ids) {
+  if (!ids.length) return;
+  if (!confirm(`Надіслати ${ids.length} відгук(ів)? Після підтвердження на DOU вкладка закриється сама.`)) return;
+  await fetch('/api/submit', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ws: WS, ids}) });
+  ids.forEach(i => SEL.delete(String(i))); updateSelBtn();
+  toast('Відправляю відгуки...'); setTimeout(loadAll, 1500);
+}
+function submitSelected() { submitJobs(Array.from(SEL)); }
+
+async function exportAiPack() {
+  const r = await (await fetch('/api/export_ai_pack', { method:'POST' })).json();
+  if (r.clipboard_text) { try { await navigator.clipboard.writeText(r.clipboard_text); } catch {} }
+  toast('Пакет jobbot_for_ai.txt на Робочому столі, текст у буфері ✓');
+  closeModal('settings_modal'); loadAll();
+}
+async function exportAudit() {
+  const r = await (await fetch('/api/export_audit?ws=' + WS, { method:'POST' })).json();
+  if (r.download_url) { window.location.href = r.download_url; toast('Завантажую файл на перевірку...'); }
+  else toast(`Вивантажено ${r.count || 0} вакансій на Робочий стіл ✓`);
+  closeModal('settings_modal'); loadAll();
+}
+async function importAI() {
+  try {
+    const raw = document.getElementById('ai_input').value;
+    const m = raw.match(/\[[\s\S]*\]/);
+    const items = JSON.parse(m ? m[0] : raw);
+    await fetch('/api/import_ai', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ws: WS, items}) });
+    closeModal('import_modal'); document.getElementById('ai_input').value = '';
+    toast(`Застосовано рішень: ${items.length}`); loadAll();
+  } catch (e) { toast('Не вдалося прочитати список рішень'); }
+}
+
+function openRejected() {
+  const rej = JOBS.filter(j => j.status === 'rejected');
+  document.getElementById('list_rej').innerHTML = rej.map(j => `
+    <div class="set-block" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div style="min-width:0;">
+        <div style="font-size:13.5px;font-weight:600;">${esc(j.title || j.url)}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px;">${esc(j.ai_summary || j.source || '')}</div>
+      </div>
+      <button class="btn btn-soft btn-sm" onclick="updateJob('${esc(j.id)}',{status:'${j.source_type==='DOU'?'ready_to_send':'external_pending'}'}); closeModal('rej_modal'); toast('Повернуто у Відібрані')">Повернути</button>
+    </div>
+  `).join('') || '<div class="empty">Відхилених немає</div>';
+  openModal('rej_modal');
+}
+
+function renderCards(arr, targetId, mode, compMap) {
+  const isSent = mode === 'sent' || ROLE === 'guest';
+  const isFlow = mode === 'flow';
+  const emptyText = isFlow ? 'Потік порожній — усе нове вже перевірено.' :
+                    isSent ? 'Поки що немає поданих вакансій.' :
+                    mode === 'attn' ? 'Капч і питань немає — усе чисто.' : 'Немає відібраних вакансій.';
+  document.getElementById(targetId).innerHTML = arr.map(j => {
+    const [stLbl, stCls] = STATUS_UA[j.status] || ['У роботі', ''];
+    const sc = parseScoreNum(j.ai_score);
+    const scCls = sc === null ? '' : (sc >= 8 ? 'hi' : (sc >= 6 ? 'mid' : 'lo'));
+    const sal = parseSalary(j);
+    const hasBron = /бронюван/i.test(`${j.desc||''} ${j.ai_summary||''}`);
+    const comp = extractCompany(j.title);
+    const cCnt = comp ? (compMap[comp.toLowerCase()] || 0) : 0;
+    const isAgency = /nda recruitment|eleven|everstar|indigo/i.test(comp);
+    const hasSum = Boolean((j.ai_summary || '').trim());
+    const fallbackDesc = (j.desc || '').trim().slice(0, 260);
+    const isDou = j.source_type === 'DOU';
+
+    return `
+    <div class="card">
+      <div class="card-top">
+        ${(!isSent && !isFlow) ? `<input type="checkbox" class="chk" ${SEL.has(String(j.id))?'checked':''} onchange="toggleSel('${esc(j.id)}', this.checked)">` : ''}
+        <div class="title-wrap">
+          <div class="card-title">${esc(j.title || j.url)}</div>
+        </div>
+        ${j.ai_score ? `<div class="score ${scCls}">${esc(j.ai_score)}</div>` : ''}
+      </div>
+
+      <div class="chips">
+        <span class="chip ${stCls}">${stLbl}</span>
+        ${j.source ? `<span class="chip">${esc(j.source)}</span>` : `<span class="chip">${isDou ? 'DOU' : 'Зовнішній'}</span>`}
+        ${sal ? `<span class="chip green">${esc(sal)}</span>` : ''}
+        ${hasBron ? `<span class="chip blue">Бронювання</span>` : ''}
+        ${cCnt >= 2 ? `<span class="chip purple">${isAgency ? 'Агенція' : 'Компанія'} · ${cCnt} вак.</span>` : ''}
+        ${!isFlow && hasSum ? (j.cv_tweak ? `<span class="chip amber">Підправити резюме</span>` : `<span class="chip green">Резюме: ОК</span>`) : ''}
+        ${j.verified ? `<span class="chip green">Підтверджено DOU</span>` : ''}
+        ${j.applied_at ? `<span class="chip">${esc(j.applied_at)}</span>` : ''}
+      </div>
+
+      ${(hasSum || fallbackDesc) ? `
+      <div class="summary-box">
+        <div class="summary-label">${hasSum ? 'Суть вакансії' : 'Фрагмент опису (ще без розбору ШІ)'}</div>
+        <div>${esc(hasSum ? j.ai_summary : fallbackDesc)}</div>
+        ${j.ai_tips ? `<div class="insight-row">💡 ${esc(j.ai_tips)}</div>` : ''}
+      </div>` : ''}
+
+      ${(j.cv_tweak && j.cv_note) ? `<div class="cv-box"><b>Що підкрутити в резюме:</b> ${esc(j.cv_note)}</div>` : ''}
+
+      ${j.question_for_user ? `
+      <div class="alert-box">
+        <div style="margin-bottom:6px;"><b>Потрібна твоя дія:</b> ${esc(j.question_for_user)}</div>
+        <input type="text" placeholder="Твоя відповідь або нотатка..." value="${esc(j.user_answer || '')}" onchange="updateJob('${esc(j.id)}', {user_answer: this.value})">
+      </div>` : ''}
+
+      ${(!isSent && !isFlow) ? `
+      <div style="margin-top:8px;">
+        <div class="letter-head">
+          <div class="letter-lbl">Запропонований лист <span id="sv_${esc(j.id)}" class="saved-hint">Збережено ✓</span></div>
+          <button class="btn btn-ghost btn-sm" style="min-height:30px;padding:4px 10px;font-size:12px;" onclick="copyLetter('${esc(j.id)}')">Скопіювати</button>
+        </div>
+        <textarea rows="3" placeholder="Лист з’явиться після оцінки або можеш вписати свій..." onchange="updateJob('${esc(j.id)}', {letter: this.value}, 'sv_${esc(j.id)}')">${esc(j.letter || '')}</textarea>
+      </div>` : ''}
+
+      <div class="card-foot">
+        ${isSent ? `
+          <button class="btn btn-soft btn-sm main-act" onclick="focusJob('${esc(j.id)}')">Відкрити сторінку</button>
+        ` : isFlow ? `
+          <button class="btn btn-soft btn-sm main-act" onclick="focusJob('${esc(j.id)}')">Переглянути</button>
+          <button class="btn btn-ghost btn-sm" onclick="updateJob('${esc(j.id)}',{status:'rejected'})">Прибрати</button>
+        ` : `
+          ${isDou
+            ? `<button class="btn btn-green btn-sm main-act" onclick="submitJobs(['${esc(j.id)}'])">Надіслати відгук</button>`
+            : `<button class="btn btn-primary btn-sm main-act" onclick="openAndCopy('${esc(j.id)}')">Відкрити й скопіювати лист</button>`}
+          <button class="btn btn-ghost btn-sm" onclick="updateJob('${esc(j.id)}',{status:'rejected'})">Не підходить</button>
+          <div class="menu-wrap">
+            <button class="btn btn-soft btn-sm" onclick="toggleMenu('${esc(j.id)}', event)">•••</button>
+            <div id="menu_${esc(j.id)}" class="menu-pop">
+              <button class="menu-item" onclick="rewriteJob('${esc(j.id)}')">Переписати лист і опис</button>
+              <button class="menu-item" onclick="updateJob('${esc(j.id)}',{status:'sent'})">Позначити як подану</button>
+              <button class="menu-item" onclick="focusJob('${esc(j.id)}')">Відкрити вкладку</button>
+            </div>
+          </div>
+        `}
+      </div>
+    </div>`;
+  }).join('') || `<div class="empty">${emptyText}</div>`;
+}
+
+async function loadAll() {
+  const data = await (await fetch('/api/state?ws=' + WS)).json();
+  JOBS = data.jobs || [];
+  IS_CLOUD = Boolean(data.cloud);
+  ROLE = data.role || 'admin';
+  const isGuest = ROLE === 'guest';
+  document.getElementById('guest_badge').style.display = isGuest ? 'inline' : 'none';
+  document.querySelector('.actions-bar').style.display = isGuest ? 'none' : 'flex';
+  const mb = document.getElementById('mac_badge');
+  if (IS_CLOUD && data.mac) {
+    mb.style.display = 'inline';
+    const qn = data.mac.queue_len || 0;
+    mb.style.color = data.mac.online ? '#4ADE80' : '#FBBF24';
+    mb.textContent = (data.mac.online ? '🟢 Mac онлайн' : '🟠 Mac офлайн') + (qn ? ` · черга: ${qn}` : '');
+  }
+  const q = data.quota || {};
+  const flags = data.flags || {};
+  const busy = flags['scan_' + WS] || flags.ai_running || flags.send_running;
+
+  document.getElementById('q_nums').textContent = `${q.used_5h || 0} / ${q.allowed_5h || 12}`;
+  document.getElementById('q_pct').textContent = q.max_usage_pct || 60;
+  document.getElementById('q_slider').value = q.max_usage_pct || 60;
+  document.getElementById('q_slider_lbl').textContent = q.max_usage_pct || 60;
+  document.getElementById('q_bar').style.width = Math.min(100, Math.round(((q.used_5h||0)/Math.max(1,q.allowed_5h||1))*100)) + '%';
+
+  const dot = document.getElementById('q_dot');
+  dot.className = 'dot' + (busy ? ' busy' : (!q.can_use_ai ? ' paused' : ''));
+  document.getElementById('q_state_txt').textContent =
+    flags['scan_' + WS] ? 'Сканую сайти...' :
+    flags.ai_running ? '4 Hydrogen аналізує...' :
+    flags.send_running ? 'Надсилаю відгуки...' :
+    q.can_use_ai ? 'Готово до роботи' : ('Пауза до ' + ((q.next_slot||'').slice(11,16) || 'відновлення'));
+
+  document.getElementById('scan_btn').textContent = flags['scan_' + WS] ? 'Сканую...' : 'Знайти нові';
+  document.getElementById('ai_btn').textContent = flags.ai_running ? 'Перевіряю...' : 'Перевірити потік';
+
+  const logs = data.log || [];
+  const lp = document.getElementById('live_pill');
+  if (logs.length) {
+    lp.style.display = 'block';
+    lp.textContent = logs[logs.length - 1];
+    document.getElementById('full_log').innerHTML = logs.slice().reverse().map(x => `<div>${esc(x)}</div>`).join('');
+  }
+
+  const flowJ = JOBS.filter(j => j.status === 'new_triage');
+  const attnJ = JOBS.filter(j => (j.status === 'paused_captcha' || j.status === 'paused_question' || j.question_for_user) && !['sent','already_applied','rejected','new_triage'].includes(j.status));
+  const attnIds = new Set(attnJ.map(x => String(x.id)));
+  const selJ = JOBS.filter(j => !['new_triage','sent','already_applied','rejected'].includes(j.status) && !attnIds.has(String(j.id)));
+  const sentJ = JOBS.filter(j => j.status === 'sent' || j.status === 'already_applied');
+  const rejJ = JOBS.filter(j => j.status === 'rejected');
+
+  const noSum = [...selJ, ...attnJ].filter(j => !(j.ai_summary || '').trim()).length;
+  document.getElementById('no_sum_cnt').textContent = noSum;
+  document.getElementById('enrich_btn').style.display = noSum > 0 ? 'inline-flex' : 'none';
+
+  document.getElementById('n_flow').textContent = flowJ.length;
+  document.getElementById('n_selected').textContent = selJ.length;
+  document.getElementById('n_attn').textContent = attnJ.length;
+  document.getElementById('n_sent').textContent = sentJ.length;
+  document.getElementById('n_rej').textContent = rejJ.length;
+
+  const compMap = companyCounts([...selJ, ...attnJ]);
+  renderCards(flowJ, 'list_flow', 'flow', compMap);
+  renderCards(selJ, 'list_selected', 'selected', compMap);
+  renderCards(attnJ, 'list_attn', 'attn', compMap);
+  renderCards(sentJ, 'list_sent', 'sent', compMap);
+}
+
+switchWS(WS);
+setInterval(() => {
+  const tag = document.activeElement?.tagName;
+  if (!['INPUT','TEXTAREA','SELECT'].includes(tag) && !document.querySelector('.menu-pop.open')) loadAll();
+}, 6000);
+
+let T_DECK = [], T_IDX = 0, T_HIST = [], T_DRAG = null;
+
+async function makeBackupNow() {
+  const r = await (await fetch('/api/backup', { method:'POST' })).json();
+  toast(r.ok ? `Резервну копію збережено (${r.total_backups} в архіві) ✓` : 'Помилка бекапу');
+  loadAll();
+}
+
+function openTinder() {
+  T_DECK = JOBS.filter(j => !['new_triage','sent','already_applied','rejected'].includes(j.status));
+  if (!T_DECK.length) T_DECK = JOBS.filter(j => j.status === 'new_triage');
+  T_IDX = 0; T_HIST = [];
+  document.getElementById('tinder_modal').classList.add('open');
+  renderTinder();
+}
+
+function closeTinder() {
+  document.getElementById('tinder_modal').classList.remove('open');
+}
+
+function updateTinderStats() {
+  document.getElementById('ts_no').textContent = T_HIST.filter(x => x.dir === 'no').length;
+  document.getElementById('ts_top').textContent = T_HIST.filter(x => x.dir === 'top').length;
+  document.getElementById('ts_yes').textContent = T_HIST.filter(x => x.dir === 'yes').length;
+  document.getElementById('t_prog').textContent = T_DECK.length ? `${Math.min(T_IDX + 1, T_DECK.length)} / ${T_DECK.length}` : '0 / 0';
+}
+
+function renderTinder() {
+  updateTinderStats();
+  const stage = document.getElementById('t_stage');
+  const ctrls = document.getElementById('t_controls');
+  if (!T_DECK.length) {
+    ctrls.style.display = 'none';
+    stage.innerHTML = `<div class="t-card" style="justify-content:center;text-align:center;"><div style="font-size:17px;font-weight:700;margin-bottom:8px;">Поки немає вакансій для тесту</div><div style="color:var(--muted);font-size:14px;">Перемкни простір або натисни «Знайти нові».</div></div>`;
+    return;
+  }
+  if (T_IDX >= T_DECK.length) {
+    ctrls.style.display = 'none';
+    const yes = T_HIST.filter(x => x.dir === 'yes');
+    const top = T_HIST.filter(x => x.dir === 'top');
+    const no = T_HIST.filter(x => x.dir === 'no');
+    stage.innerHTML = `
+      <div class="t-card" style="justify-content:center;text-align:center;gap:12px;">
+        <div style="font-size:22px;font-weight:800;">Колоду переглянуто 🎉</div>
+        <div style="font-size:13.5px;color:var(--muted);">Це тестовий режим — реальна база не змінилася.</div>
+        <div class="set-block" style="text-align:left;">
+          <div>✓ У подачу: <b style="color:#4ADE80;">${yes.length}</b></div>
+          <div style="margin-top:4px;">★ В топ / підправити резюме: <b style="color:#FBBF24;">${top.length}</b></div>
+          <div style="margin-top:4px;">✕ Пропущено: <b style="color:#F87171;">${no.length}</b></div>
+        </div>
+        ${yes.length ? `<div style="text-align:left;font-size:12.5px;color:var(--muted);max-height:140px;overflow-y:auto;"><b>Обрані в тесті:</b><br>${yes.map(x => '• ' + esc(x.job.title)).join('<br>')}</div>` : ''}
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:6px;">
+          <button class="btn btn-soft" onclick="tinderUndo()">↺ Повернути останню</button>
+          <button class="btn btn-primary" onclick="T_IDX=0;T_HIST=[];renderTinder()">Пройти ще раз</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  ctrls.style.display = 'flex';
+  const j = T_DECK[T_IDX];
+  const sc = parseScoreNum(j.ai_score);
+  const scCls = sc === null ? '' : (sc >= 8 ? 'hi' : (sc >= 6 ? 'mid' : 'lo'));
+  const sal = parseSalary(j);
+  const hasBron = /бронюван/i.test(`${j.desc||''} ${j.ai_summary||''}`);
+  const hasSum = Boolean((j.ai_summary || '').trim());
+  const descTxt = hasSum ? j.ai_summary : ((j.desc || '').trim().slice(0, 360) || 'Опис ще не завантажено.');
+  const isDou = j.source_type === 'DOU';
+
+  stage.innerHTML = `
+    ${T_IDX + 1 < T_DECK.length ? '<div class="t-back"></div>' : ''}
+    <div id="t_active_card" class="t-card">
+      <div id="st_yes" class="t-stamp yes">ПОДАТИСЬ</div>
+      <div id="st_no" class="t-stamp no">ПРОПУСТИТИ</div>
+      <div id="st_top" class="t-stamp top">ТОП / РЕЗЮМЕ</div>
+
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;">
+        <div style="font-size:18px;font-weight:750;line-height:1.3;">${esc(j.title || j.url)}</div>
+        ${j.ai_score ? `<div class="score ${scCls}">${esc(j.ai_score)}</div>` : ''}
+      </div>
+
+      <div class="chips" style="margin-bottom:12px;">
+        <span class="chip">${esc(j.source || (isDou ? 'DOU' : 'Зовнішній'))}</span>
+        <span class="chip ${isDou ? 'green' : 'blue'}">${isDou ? 'Прямий відгук' : 'Зовнішній сайт'}</span>
+        ${sal ? `<span class="chip green">${esc(sal)}</span>` : ''}
+        ${hasBron ? `<span class="chip blue">Бронювання</span>` : ''}
+        ${hasSum ? (j.cv_tweak ? '<span class="chip amber">Підправити резюме</span>' : '<span class="chip green">Резюме: ОК</span>') : ''}
+      </div>
+
+      <div class="summary-box" style="margin-bottom:10px;">
+        <div class="summary-label">${hasSum ? 'Суть вакансії' : 'Коротко з опису'}</div>
+        <div>${esc(descTxt)}</div>
+        ${j.ai_tips ? `<div class="insight-row">💡 ${esc(j.ai_tips)}</div>` : ''}
+      </div>
+
+      ${(j.cv_tweak && j.cv_note) ? `<div class="cv-box"><b>Що підкрутити в резюме:</b> ${esc(j.cv_note)}</div>` : ''}
+
+      ${(j.letter || '').trim() ? `
+        <button class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-top:2px;" onclick="const b=document.getElementById('t_ltr'); b.style.display=b.style.display==='none'?'block':'none';">Переглянути чернетку листа</button>
+        <div id="t_ltr" class="t-letter-box" style="display:none;">${esc(j.letter)}</div>
+      ` : ''}
+
+      <div style="margin-top:auto;padding-top:14px;font-size:12px;color:var(--dim);text-align:center;">
+        ← Пропустити · ↑ В топ · Податись →
+      </div>
+    </div>`;
+
+  bindTinderDrag();
+}
+
+function bindTinderDrag() {
+  const card = document.getElementById('t_active_card');
+  if (!card) return;
+  const stYes = document.getElementById('st_yes');
+  const stNo = document.getElementById('st_no');
+  const stTop = document.getElementById('st_top');
+  let sx = 0, sy = 0, dx = 0, dy = 0, mode = null;
+
+  card.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    sx = e.clientX; sy = e.clientY; dx = 0; dy = 0; mode = null;
+    card.style.transition = 'none';
+    T_DRAG = e.pointerId;
+  });
+
+  card.addEventListener('pointermove', e => {
+    if (T_DRAG !== e.pointerId) return;
+    dx = e.clientX - sx; dy = e.clientY - sy;
+    if (!mode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      if (Math.abs(dx) > Math.abs(dy)) mode = 'h';
+      else if (dy < -12 && card.scrollTop <= 0) mode = 'u';
+      else { T_DRAG = null; return; }
+    }
+    if (!mode) return;
+    e.preventDefault();
+    if (mode === 'h') {
+      card.style.transform = `translate(${dx}px, ${dy * 0.2}px) rotate(${dx * 0.05}deg)`;
+      stYes.style.opacity = dx > 25 ? Math.min(1, (dx - 25) / 80) : 0;
+      stNo.style.opacity = dx < -25 ? Math.min(1, (-dx - 25) / 80) : 0;
+      stTop.style.opacity = 0;
+    } else if (mode === 'u') {
+      card.style.transform = `translate(${dx * 0.25}px, ${dy}px)`;
+      stTop.style.opacity = dy < -25 ? Math.min(1, (-dy - 25) / 80) : 0;
+      stYes.style.opacity = 0; stNo.style.opacity = 0;
+    }
+  });
+
+  function finish() {
+    if (T_DRAG === null) return;
+    T_DRAG = null;
+    if (mode === 'h' && dx > 90) return tinderSwipe('yes');
+    if (mode === 'h' && dx < -90) return tinderSwipe('no');
+    if (mode === 'u' && dy < -90) return tinderSwipe('top');
+    card.style.transition = 'transform 0.22s ease';
+    card.style.transform = '';
+    stYes.style.opacity = 0; stNo.style.opacity = 0; stTop.style.opacity = 0;
+  }
+  card.addEventListener('pointerup', finish);
+  card.addEventListener('pointercancel', finish);
+}
+
+function tinderSwipe(dir) {
+  if (T_IDX >= T_DECK.length) return;
+  const card = document.getElementById('t_active_card');
+  const job = T_DECK[T_IDX];
+  T_HIST.push({ dir, job });
+  if (card) {
+    card.style.transition = 'transform 0.26s ease, opacity 0.26s ease';
+    if (dir === 'yes') card.style.transform = 'translate(460px, -20px) rotate(22deg)';
+    else if (dir === 'no') card.style.transform = 'translate(-460px, -20px) rotate(-22deg)';
+    else card.style.transform = 'translate(0, -480px) scale(0.95)';
+    card.style.opacity = '0';
+  }
+  T_IDX++;
+  setTimeout(renderTinder, 230);
+}
+
+function tinderUndo() {
+  if (!T_HIST.length) return;
+  T_HIST.pop();
+  T_IDX = Math.max(0, T_IDX - 1);
+  renderTinder();
+}
+
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('tinder_modal').classList.contains('open')) return;
+  if (e.key === 'ArrowLeft') tinderSwipe('no');
+  else if (e.key === 'ArrowRight') tinderSwipe('yes');
+  else if (e.key === 'ArrowUp') tinderSwipe('top');
+  else if (e.key === 'Escape') closeTinder();
+  else if (e.key.toLowerCase() === 'z') tinderUndo();
+});
+
+</script>
+</body>
+</html>
