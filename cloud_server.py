@@ -16,9 +16,10 @@ DEFAULT_QUOTA = {
 }
 
 TASK_LABELS = {
-    "ai_triage": "Перевірка Потоку (Gemini)",
-    "ai_enrich": "Дописування описів (Gemini)",
-    "ai_rewrite": "Переписування листа (Gemini)",
+    "ai_triage": "Перевірка Потоку (Flash → 4 Hydrogen)",
+    "ai_enrich": "Дописування описів (4 Hydrogen)",
+    "ai_rewrite": "Переписування листа (4 Hydrogen)",
+    "flash_discover": "Google-пошук вакансій (Flash)",
     "submit": "Відправка відгуків (DOU)",
     "backup": "Резервна копія",
 }
@@ -66,7 +67,7 @@ def get_quota_status():
 
 def enqueue_unique(task_type, ws="miltech", payload=None):
     q = storage.get_queue()
-    if task_type in ("ai_triage", "ai_enrich", "backup"):
+    if task_type in ("ai_triage", "ai_enrich", "flash_discover", "backup"):
         if any(t.get("type") == task_type and t.get("ws") == ws for t in q):
             return False
     storage.push_task(task_type, ws, payload or {}, label=TASK_LABELS.get(task_type, task_type))
@@ -98,17 +99,17 @@ def trigger_scan_bg(ws, auto_ai=True):
     def _w():
         STATE_FLAGS[key] = True
         try:
-            storage.append_log(f"🔎 [{ws.upper()}] Хмара сканує сайти...")
+            storage.append_log(f"🔎 [{ws.upper()}] Хмара сканує джерела (Jooble / дошки / TG)...")
             rep = scanner.run_scan(ws)
             with LOCK:
                 q = get_quota_status()
                 q.setdefault("last_scan_report", {})[ws] = rep
                 storage.set_json("quota", q)
             src_info = ", ".join(f"{k}: {v}" for k, v in (rep.get("by_source") or {}).items())
-            storage.append_log(f"📥 [{ws.upper()}] Знайдено {rep['scanned_raw']} ({src_info}) → у Потік: {rep['added']}")
+            storage.append_log(f"📥 [{ws.upper()}] Знайдено {rep['scanned_raw']} ({src_info}) → нових у Потік: {rep['added']}")
             if auto_ai and rep["added"] > 0:
                 if enqueue_unique("ai_triage", ws):
-                    storage.append_log(f"⏳ [{ws.upper()}] Оцінку Потоку поставлено в чергу для Mac.")
+                    storage.append_log(f"⏳ [{ws.upper()}] Оцінку Потоку (Flash → 4 Hydrogen) поставлено в чергу.")
         except Exception as e:
             storage.append_log(f"❌ Помилка сканера: {e}")
         finally:
@@ -184,12 +185,13 @@ class Handler(BaseHTTPRequestHandler):
             mac = storage.get_mac_status()
             q_list = storage.get_queue()
             active = storage.get_active_task()
+            wp = storage.get_web_pause_state()
             mac["queue_len"] = len(q_list)
             flags = dict(STATE_FLAGS)
             if active and not active.get("stale"):
                 if active.get("type") == "submit":
                     flags["send_running"] = True
-                elif str(active.get("type", "")).startswith("ai_"):
+                elif str(active.get("type", "")).startswith(("ai_", "flash_")):
                     flags["ai_running"] = True
             res = {
                 "jobs": storage.get_json(f"jobs:{ws}", []),
@@ -199,6 +201,9 @@ class Handler(BaseHTTPRequestHandler):
                 "cloud": True,
                 "role": role,
                 "mac": mac,
+                "jooble_ok": bool(scanner.get_jooble_key()),
+                "web_paused": wp["paused"],
+                "web_paused_at": wp["at"],
                 "queue": q_list,
                 "active_task": active,
                 "history": storage.get_history(),
@@ -228,9 +233,22 @@ class Handler(BaseHTTPRequestHandler):
         resp = {"ok": True}
         if parsed.path == "/api/scan":
             trigger_scan_bg(ws, auto_ai=True)
+        elif parsed.path == "/api/web_pause":
+            paused = bool(body.get("paused", not storage.is_web_paused()))
+            st = storage.set_web_paused(paused)
+            if paused:
+                storage.append_log("⏸ Веб-Gemini поставлено на паузу вручну (Flash API працює далі).")
+            else:
+                storage.append_log("▶️ Веб-Gemini відновлено — бот може продовжувати аналіз.")
+            resp = {"ok": True, "web_paused": st["paused"], "at": st["at"]}
+        elif parsed.path == "/api/flash_discover":
+            if enqueue_unique("flash_discover", ws):
+                storage.append_log(f"🌐 [{ws.upper()}] Google-пошук через Flash додано в чергу для Mac.")
+            else:
+                resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_triage":
             if enqueue_unique("ai_triage", ws):
-                storage.append_log(f"⏳ [{ws.upper()}] Перевірку Потоку додано в чергу для Mac.")
+                storage.append_log(f"⏳ [{ws.upper()}] Перевірку Потоку (Flash → 4 Hydrogen) додано в чергу.")
             else:
                 resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_enrich":
@@ -294,5 +312,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     threading.Thread(target=daily_loop, daemon=True).start()
-    print(f"☁️ JobBot Cloud запущено на порті {port}", flush=True)
+    print(f"☁️ JobBot Cloud v4.2 запущено на порті {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

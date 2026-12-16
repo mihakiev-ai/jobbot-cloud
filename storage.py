@@ -75,12 +75,30 @@ def get_json(key, default):
 
 def set_json(key, data, mirror_local=True):
     txt = json.dumps(data, ensure_ascii=False)
-    if is_remote():
+    remote = is_remote()
+    if remote:
         _cmd(["SET", f"jobbot:{key}", txt])
-    if mirror_local and not os.environ.get("CLOUD_MODE"):
+    if (mirror_local or not remote) and not os.environ.get("CLOUD_MODE"):
         p = _local_path(key)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+
+def get_web_pause_state():
+    info = get_json("web_paused", {"paused": False, "at": ""})
+    if not isinstance(info, dict):
+        return {"paused": False, "at": ""}
+    return {"paused": bool(info.get("paused", False)), "at": info.get("at", "")}
+
+def is_web_paused():
+    try:
+        return get_web_pause_state()["paused"]
+    except Exception:
+        return False
+
+def set_web_paused(paused):
+    state = {"paused": bool(paused), "at": now_hms()}
+    set_json("web_paused", state, mirror_local=False)
+    return state
 
 def get_queue():
     return get_json("queue", [])
@@ -143,12 +161,13 @@ def append_log(msg):
 def get_logs():
     return get_json("log", [])
 
-def touch_mac_ping(chrome_ok=None, note=""):
-    prev = get_json("mac_ping", {}) if chrome_ok is None else {}
+def touch_mac_ping(chrome_ok=None, flash_ok=None, note=""):
+    prev = get_json("mac_ping", {}) if (chrome_ok is None or flash_ok is None) else {}
     set_json("mac_ping", {
         "ts": time.time(),
         "at": now_hms(),
         "chrome_ok": prev.get("chrome_ok") if chrome_ok is None else bool(chrome_ok),
+        "flash_ok": prev.get("flash_ok") if flash_ok is None else bool(flash_ok),
         "note": note,
     }, mirror_local=False)
 
@@ -160,5 +179,6 @@ def get_mac_status():
         "online": online,
         "last_seen": info.get("at", ""),
         "chrome_ok": bool(info.get("chrome_ok", False)) if online else False,
+        "flash_ok": bool(info.get("flash_ok", False)) if online else False,
         "note": info.get("note", ""),
     }

@@ -232,7 +232,7 @@
 
 <div class="status-strip">
   <div><span id="q_dot" class="dot"></span><b id="q_state_txt">Готово до роботи</b></div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);"><span id="mac_badge" style="display:none;font-weight:600;"></span><button id="queue_btn" onclick="openQueueModal()" style="background:#1E293B;color:#E2E8F0;border:1px solid #334155;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">📋 Статус</button><span id="guest_badge" style="display:none;color:#FCD34D;font-weight:600;">👀 Тільки перегляд</span><span>4 Hydrogen: <b style="color:var(--text);" id="q_nums">0 / 12</b> (<span id="q_pct">60</span>%)</span></div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted);"><span id="mac_badge" style="display:none;font-weight:600;"></span><button id="queue_btn" onclick="openQueueModal()" style="background:#1E293B;color:#E2E8F0;border:1px solid #334155;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">📋 Статус</button><button id="web_pause_btn" onclick="toggleWebPause()" style="background:#1E293B;color:#CBD5E1;border:1px solid #475569;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;margin-left:6px;">⏸ Стоп Веб-AI</button><span id="guest_badge" style="display:none;color:#FCD34D;font-weight:600;">👀 Тільки перегляд</span><span>4 Hydrogen: <b style="color:var(--text);" id="q_nums">0 / 12</b> (<span id="q_pct">60</span>%)</span></div>
 </div>
 
 <div class="actions-bar">
@@ -903,44 +903,86 @@ function escQ(v) {
   return String(v || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+async function toggleWebPause() {
+  const cur = !!(LAST_STATE && LAST_STATE.web_paused);
+  const next = !cur;
+  const r = await fetch('/api/web_pause', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ paused: next })
+  });
+  const d = await r.json();
+  toast(d.web_paused ? '⏸ Веб-Gemini на паузі — користуйся вільно!' : '▶️ Веб-Gemini відновлено ✓');
+  loadAll();
+}
+
+async function runGoogleDiscover() {
+  const r = await fetch(`/api/flash_discover?ws=${WS}`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'
+  });
+  const d = await r.json();
+  toast(d.already_queued ? 'Google-пошук уже в черзі' : '🌐 Google-пошук через Flash запущено!');
+  loadAll();
+}
+
 function updateQueueUI(data) {
   LAST_STATE = data;
   const btn = document.getElementById('queue_btn');
-  if (!btn) return;
+  const pbtn = document.getElementById('web_pause_btn');
   const mac = data.mac || {};
   const q = data.queue || [];
   const act = data.active_task || null;
   const hist = data.history || [];
   const lastH = hist[0] || null;
+  const wp = !!data.web_paused;
+  const isAdmin = ROLE !== 'guest';
   const mb = document.getElementById('mac_badge');
   if (mb) mb.style.display = 'none';
 
-  if (act && !act.stale) {
-    const sec = Math.max(1, Math.round((Date.now()/1000) - (act.started_ts || Date.now()/1000)));
-    btn.style.borderColor = '#38BDF8';
-    btn.style.background = '#0C4A6E';
-    btn.style.color = '#E0F2FE';
-    btn.textContent = `⏳ ${act.label || 'Працює'} (${sec}с)` + (q.length ? ` · +${q.length}` : '');
-  } else if (IS_CLOUD && !mac.online) {
-    btn.style.borderColor = '#F59E0B';
-    btn.style.background = '#451A03';
-    btn.style.color = '#FDE68A';
-    btn.textContent = `🟠 Mac офлайн` + (q.length ? ` · черга: ${q.length}` : '');
-  } else if (IS_CLOUD && mac.online && mac.chrome_ok === false) {
-    btn.style.borderColor = '#EF4444';
-    btn.style.background = '#450A0A';
-    btn.style.color = '#FECACA';
-    btn.textContent = `⚠️ Chrome 9222 вимкнено` + (q.length ? ` · черга: ${q.length}` : '');
-  } else if (lastH && lastH.status === 'error') {
-    btn.style.borderColor = '#EF4444';
-    btn.style.background = '#2A1215';
-    btn.style.color = '#FCA5A5';
-    btn.textContent = `🔴 Є збій · 📋 Статус` + (q.length ? ` (${q.length})` : '');
-  } else {
-    btn.style.borderColor = '#334155';
-    btn.style.background = '#1E293B';
-    btn.style.color = '#86EFAC';
-    btn.textContent = `🟢 Mac + Chrome OK` + (q.length ? ` · черга: ${q.length}` : ' · 📋 Статус');
+  if (pbtn) {
+    pbtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (wp) {
+      pbtn.style.background = '#78350F';
+      pbtn.style.borderColor = '#F59E0B';
+      pbtn.style.color = '#FEF3C7';
+      pbtn.textContent = '▶️ Веб-AI на паузі';
+    } else {
+      pbtn.style.background = '#1E293B';
+      pbtn.style.borderColor = '#475569';
+      pbtn.style.color = '#CBD5E1';
+      pbtn.textContent = '⏸ Стоп Веб-AI';
+    }
+  }
+
+  if (btn) {
+    if (act && !act.stale) {
+      const sec = Math.max(1, Math.round((Date.now()/1000) - (act.started_ts || Date.now()/1000)));
+      btn.style.borderColor = '#38BDF8';
+      btn.style.background = '#0C4A6E';
+      btn.style.color = '#E0F2FE';
+      btn.textContent = `⏳ ${act.label || 'Працює'} (${sec}с)` + (q.length ? ` · +${q.length}` : '');
+    } else if (IS_CLOUD && !mac.online) {
+      btn.style.borderColor = '#F59E0B';
+      btn.style.background = '#451A03';
+      btn.style.color = '#FDE68A';
+      btn.textContent = `🟠 Mac офлайн` + (q.length ? ` · черга: ${q.length}` : '');
+    } else if (IS_CLOUD && mac.online && mac.chrome_ok === false && !wp) {
+      btn.style.borderColor = '#EF4444';
+      btn.style.background = '#450A0A';
+      btn.style.color = '#FECACA';
+      btn.textContent = `⚠️ Chrome 9222 вимкнено` + (q.length ? ` · черга: ${q.length}` : '');
+    } else if (lastH && lastH.status === 'error') {
+      btn.style.borderColor = '#EF4444';
+      btn.style.background = '#2A1215';
+      btn.style.color = '#FCA5A5';
+      btn.textContent = `🔴 Є збій · 📋 Статус` + (q.length ? ` (${q.length})` : '');
+    } else {
+      btn.style.borderColor = '#334155';
+      btn.style.background = '#1E293B';
+      btn.style.color = '#86EFAC';
+      const fTag = mac.flash_ok ? '⚡' : '';
+      btn.textContent = `🟢 Mac ${fTag} OK` + (q.length ? ` · черга: ${q.length}` : ' · 📋 Статус');
+    }
   }
 
   const modal = document.getElementById('queue_modal');
@@ -989,15 +1031,27 @@ function renderQueueModal() {
   const act = LAST_STATE.active_task || null;
   const hist = LAST_STATE.history || [];
   const logs = (LAST_STATE.log || []).slice(-18).reverse();
+  const wp = !!LAST_STATE.web_paused;
   const isAdmin = ROLE !== 'guest';
 
   let html = '';
-  const macTxt = mac.online ? `🟢 Онлайн (${escQ(mac.last_seen)})` : `🟠 Офлайн (останній зв'язок: ${escQ(mac.last_seen || 'невідомо')})`;
-  const chrTxt = mac.online ? (mac.chrome_ok ? '🟢 Підключено (9222)' : '🔴 Немає звʼязку (порт 9222)') : '⚪ Чекає Mac';
+  const macTxt = mac.online ? `🟢 Онлайн (${escQ(mac.last_seen)})` : `🟠 Офлайн (${escQ(mac.last_seen || '—')})`;
+  const chrTxt = wp ? `⏸ Пауза (${escQ(LAST_STATE.web_paused_at)})` : (mac.online ? (mac.chrome_ok ? '🟢 Підключено' : '🔴 Немає 9222') : '⚪ Чекає Mac');
+  const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
+  const jblTxt = LAST_STATE.jooble_ok ? '🟢 Активний' : '🟠 Додай ключ у Render';
   html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Mac-курʼєр</div><div style="font-weight:600;margin-top:3px;">${macTxt}</div></div>
-    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Chrome для бота</div><div style="font-weight:600;margin-top:3px;">${chrTxt}</div></div>
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Mac-курʼєр</div><div style="font-weight:600;margin-top:3px;font-size:12px;">${macTxt}</div></div>
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Jooble API (сканер)</div><div style="font-weight:600;margin-top:3px;font-size:12px;">${jblTxt}</div></div>
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Flash API (1 етап)</div><div style="font-weight:600;margin-top:3px;font-size:12px;">${flsTxt}</div></div>
+    <div style="background:#1E293B;padding:10px 12px;border-radius:10px;"><div style="color:#94A3B8;font-size:11px;">Веб-Gemini (4 Hydrogen)</div><div style="font-weight:600;margin-top:3px;font-size:12px;">${chrTxt}</div></div>
   </div>`;
+
+  if (isAdmin) {
+    html += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button onclick="toggleWebPause()" style="background:${wp ? '#D97706' : '#334155'};color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;">${wp ? '▶️ Відновити Веб-Gemini' : '⏸ Зупинити Веб-Gemini (щоб користуватись самому)'}</button>
+      <button onclick="runGoogleDiscover()" style="background:#0284C7;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;">🌐 Ручний Google-пошук (${WS.toUpperCase()})</button>
+    </div>`;
+  }
 
   html += `<div style="background:#1E293B;padding:12px;border-radius:10px;border:1px solid ${act ? '#0284C7' : '#334155'};">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -1031,7 +1085,7 @@ function renderQueueModal() {
   html += `<div style="background:#1E293B;padding:12px;border-radius:10px;">
     <b style="display:block;margin-bottom:6px;">Останні запуски та помилки</b>`;
   if (!hist.length) {
-    html += `<div style="color:#94A3B8;">Ще немає завершених запусків після оновлення.</div>`;
+    html += `<div style="color:#94A3B8;">Ще немає завершених запусків.</div>`;
   } else {
     html += hist.slice(0, 12).map((h, idx) => {
       const col = h.status === 'ok' ? '#4ADE80' : (h.status === 'paused' ? '#FBBF24' : '#F87171');
