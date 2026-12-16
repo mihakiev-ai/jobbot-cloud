@@ -161,6 +161,7 @@ PROFILE_BRIEF = (
     "- Ролі, де у вимогах ОБОВ'ЯЗКОВА інженерна освіта або досвід RF Engineer / Electronic Engineer / PCB / Embedded C++ / Hardware Design / Mechanical Design / Systems Engineer (глибокий) / Domain-Driven Design\n"
     "- Холодні дзвінки, SDR, BDR, Outbound Sales, телемаркетинг\n"
     "- Чисті закупівлі (Procurement / Supply Chain / категорійний менеджер / тендерний спеціаліст)\n"
+    "- Впровадження чи розвиток корпоративних ERP/SAP-систем (TacERP, SAP, Odoo, 1C) та бюрократичні держ-ІТ ролі (Міністерство оборони / Міноборони)\n"
     "- HR, рекрутинг, SMM, маркетинг, PR, бухгалтерія, фінанси, юристи, кібербезпека\n"
     "- Junior, асистент, офіс-менеджер, робітничі професії, агроном, охорона/безпека, директор великого заводу\n"
     "- Компанія DroneUA; інші міста України без віддаленої роботи."
@@ -184,6 +185,8 @@ FULL_DESC_HARD_STOPS = (
     "rf engineer", "радіочастотним інженером", "інженером-електронщиком",
     "electronic engineer", "pcb design", "embedded c++", "verilog", "fpga",
     "domain-driven design", "холодні дзвінки", "холодний пошук клієнтів",
+    "tacerp", "інтеграція із sap", "інтеграція з sap", "впровадження erp",
+    "erp-системи", "erp-систем", "sap erp", "odoo",
 )
 
 

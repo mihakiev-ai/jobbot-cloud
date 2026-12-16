@@ -17,7 +17,8 @@ COMMON_STOP = (
     "офіс-менеджер", "office manager", "помічник", "асистент", "assistant",
     "секретар", "стажер", "intern", "junior", "касир", "продавець",
     "мерчендайзер", "торговий представник", "кол-центр", "call-center",
-    "телемаркет", "холодн", "outbound", "фізичної безпеки", "охоронець"
+    "телемаркет", "холодн", "outbound", "фізичної безпеки", "охоронець",
+    "tacerp", "erp", "sap ", " sap", "odoo", "міністерство оборони", "міноборони"
 )
 
 AGRO_STOP = (
@@ -79,6 +80,26 @@ def load_seen():
 def save_seen(seen_set):
     storage.set_json("seen", sorted(seen_set))
 
+
+
+
+DOU_URL_RE = re.compile(r"dou\.ua/jobs/companies/[^/?#]+/vacancies/(\d+)", re.I)
+
+
+def extract_dou_vac_id(url):
+    m = DOU_URL_RE.search(url or "")
+    return m.group(1) if m else ""
+
+
+def norm_role_company_key(title):
+    """Normalized key ignoring source suffixes like '(TG @...)' or 'в Компанія, Київ'."""
+    t = re.sub(r"\(tg\s+@[^)]+\)", " ", (title or "").lower())
+    t = re.sub(r"[^a-zа-яіїєґ0-9]+", " ", t).strip()
+    t = re.sub(r"\b(київ|kyiv|україна|віддалено|remote|в|у|на|dou|jooble|робота|вакансія|менеджер|manager)\b", " ", t)
+    tokens = [w for w in re.split(r"\s+", t) if len(w) >= 2]
+    # Keep first ~7 meaningful tokens in sorted/order-insensitive signature so title-vs-company order doesn't miss dupes
+    uniq = sorted(set(tokens[:10]))
+    return " ".join(uniq)[:80]
 
 def norm_url(u):
     return (u or "").split("?")[0].split("#")[0].rstrip("/").lower()
@@ -381,12 +402,28 @@ def scan_dou_deftech():
 
 
 def scan_lobbyx():
-    items = []
-    for a in fetch_soup("https://thelobbyx.com/vacancies/?sphere=miltech").select("a[href*='/tor/'], a[href*='/vacancies/']"):
-        href, title = a.get("href", ""), a.get_text(" ", strip=True)
-        if len(title) < 6 or "всі вакансії" in title.lower():
+    items, seen_u = [], set()
+    urls = (
+        "https://thelobbyx.com/category/simple/miltech/",
+        "https://thelobbyx.com/digest/current-vacancies/",
+    )
+    for url in urls:
+        try:
+            soup = fetch_soup(url, timeout=12)
+            for a in soup.select("a[href*='/tor/']"):
+                href = (a.get("href") or "").strip()
+                title = a.get_text(" ", strip=True)
+                if len(title) < 6 or "всі вакансії" in title.lower():
+                    continue
+                full_u = urllib.parse.urljoin("https://thelobbyx.com", href)
+                if full_u in seen_u:
+                    continue
+                seen_u.add(full_u)
+                items.append({"source": "Lobby X", "source_type": "EXTERNAL", "title": title[:150], "url": full_u, "desc": ""})
+            if items:
+                break
+        except Exception:
             continue
-        items.append({"source": "Lobby X", "source_type": "EXTERNAL", "title": title, "url": urllib.parse.urljoin("https://thelobbyx.com", href), "desc": ""})
     return items
 
 
@@ -413,8 +450,12 @@ def scan_work_ua(queries, label="Work.ua"):
     qlist = [queries] if isinstance(queries, str) else queries
     for q in qlist:
         try:
-            slug = urllib.parse.quote(q.strip().replace(" ", "+"), safe="+")
-            for card in fetch_soup(f"https://www.work.ua/jobs-kyiv-{slug}/", timeout=12).select("div.job-link, div.card.job-link"):
+            if q.startswith("http"):
+                url = q
+            else:
+                slug = urllib.parse.quote(q.strip().replace(" ", "+"), safe="+")
+                url = f"https://www.work.ua/jobs-kyiv-{slug}/"
+            for card in fetch_soup(url, timeout=12).select("div.job-link, div.card.job-link"):
                 a = card.select_one("h2 a")
                 if not a:
                     continue
@@ -428,7 +469,7 @@ def scan_work_ua(queries, label="Work.ua"):
                 if comp and comp.lower() not in title.lower():
                     title = f"{title} в {comp}"
                 desc = card.select_one("p")
-                items.append({"source": label, "source_type": "EXTERNAL", "title": title, "url": u, "desc": desc.get_text(" ", strip=True) if desc else ""})
+                items.append({"source": label, "source_type": "EXTERNAL", "title": title[:150], "url": u, "desc": desc.get_text(" ", strip=True) if desc else ""})
         except Exception:
             continue
     return items
@@ -464,16 +505,26 @@ def scan_robota_ua_agro():
 
 
 def scan_agrorobota():
-    items = []
-    for url in ("https://agrorobota.com.ua/vacancies?region=kyiv", "https://agrorobota.com.ua/vacancies"):
+    items, seen_u = [], set()
+    urls = (
+        "https://agrorobota.com.ua/jobs/kiivska-oblast",
+        "https://agrorobota.com.ua/jobs",
+    )
+    for url in urls:
         try:
-            for a in fetch_soup(url, timeout=10).select("a[href*='/vacancy/'], a[href*='/vacancies/']"):
-                href, title = a.get("href", ""), a.get_text(" ", strip=True)
+            soup = fetch_soup(url, timeout=12)
+            for a in soup.select("a[href*='/vacancy/'], a[href*='/job/'], a[href*='/jobs/']"):
+                href = (a.get("href") or "").strip()
+                title = a.get_text(" ", strip=True)
                 if len(title) < 6 or not re.search(r"\d", href):
+                    continue
+                full_u = urllib.parse.urljoin("https://agrorobota.com.ua", href)
+                if full_u in seen_u:
                     continue
                 if is_noise(title, "agro"):
                     continue
-                items.append({"source": "AgroRobota", "source_type": "EXTERNAL", "title": title, "url": urllib.parse.urljoin("https://agrorobota.com.ua", href), "desc": ""})
+                seen_u.add(full_u)
+                items.append({"source": "AgroRobota", "source_type": "EXTERNAL", "title": title[:150], "url": full_u, "desc": ""})
             if items:
                 break
         except Exception:
@@ -482,45 +533,149 @@ def scan_agrorobota():
 
 
 def add_external_items(workspace, raw_items):
+    """
+    Adds scanned items while giving strict priority to DOU:
+    - If a Jooble/external item points to a DOU URL or matches an existing DOU vacancy (by ID, URL, or role/company),
+      skip it so DOU remains the single canonical record.
+    - If a new DOU item arrives and an earlier Jooble/external duplicate is still in 'new_triage',
+      remove/reject that external duplicate in favor of DOU.
+    """
+    removed_ext_dups = 0
     jobs = storage.get_json(f"jobs:{workspace}", [])
     seen = load_seen()
-    title_keys = set()
+
+    dou_ids = set()
+    all_urls = set()
+    dou_keys = set()
+    any_keys = set()
+
     for j in jobs:
-        seen.add(norm_url(j.get("url", "")))
-        if j.get("real_url"):
-            seen.add(norm_url(j.get("real_url", "")))
+        for u_field in ("url", "real_url", "apply_url"):
+            u_val = j.get(u_field, "")
+            if u_val:
+                nu_existing = norm_url(u_val)
+                all_urls.add(nu_existing)
+                seen.add(nu_existing)
+                did = extract_dou_vac_id(u_val)
+                if did:
+                    dou_ids.add(did)
+        if j.get("source_type") == "DOU" and str(j.get("id", "")).isdigit():
+            dou_ids.add(str(j["id"]))
         tk = norm_title_key(j.get("title", ""))
+        rk = norm_role_company_key(j.get("title", ""))
         if len(tk) >= 12:
-            title_keys.add(tk)
-    added, now_str = 0, storage.now_ymd_hm()
+            any_keys.add(tk)
+            if j.get("source_type") == "DOU":
+                dou_keys.add(tk)
+        if len(rk) >= 8 and j.get("source_type") == "DOU":
+            dou_keys.add(rk)
+
+    # First pass: if any incoming item is DOU, mark any pending non-DOU duplicate with same role/company for removal
+    incoming_dou_keys = set()
     for item in raw_items or []:
-        nu = norm_url(item.get("url", ""))
-        if not nu or nu in seen:
+        if item.get("source_type") == "DOU" or extract_dou_vac_id(item.get("url", "")):
+            rk = norm_role_company_key(item.get("title", ""))
+            tk = norm_title_key(item.get("title", ""))
+            if len(rk) >= 8:
+                incoming_dou_keys.add(rk)
+            if len(tk) >= 12:
+                incoming_dou_keys.add(tk)
+
+    removed_ext_dups = 0
+    if incoming_dou_keys:
+        filtered_jobs = []
+        for j in jobs:
+            if j.get("source_type") != "DOU" and j.get("status") == "new_triage":
+                rk = norm_role_company_key(j.get("title", ""))
+                tk = norm_title_key(j.get("title", ""))
+                if (len(rk) >= 8 and rk in incoming_dou_keys) or (len(tk) >= 12 and tk in incoming_dou_keys):
+                    removed_ext_dups += 1
+                    continue
+            filtered_jobs.append(j)
+        if removed_ext_dups:
+            jobs = filtered_jobs
+
+    added, skipped_dou_dup, now_str = 0, 0, storage.now_ymd_hm()
+    for item in raw_items or []:
+        raw_u = (item.get("url") or "").strip()
+        nu = norm_url(raw_u)
+        if not nu:
             continue
+
+        is_jooble = "jooble" in (item.get("source") or "").lower() or "jooble.org" in nu
+        item_dou_id = extract_dou_vac_id(raw_u)
+        is_dou_item = item.get("source_type") == "DOU" or bool(item_dou_id)
         title = item.get("title", "")
+        rk = norm_role_company_key(title)
+        tk = norm_title_key(title)
+
+        # Strict DOU priority: if non-DOU (especially Jooble) matches an existing DOU vacancy, drop it
+        if not is_dou_item:
+            if item_dou_id and item_dou_id in dou_ids:
+                seen.add(nu)
+                skipped_dou_dup += 1
+                continue
+            if (len(rk) >= 8 and rk in dou_keys) or (len(tk) >= 12 and tk in dou_keys):
+                seen.add(nu)
+                skipped_dou_dup += 1
+                continue
+            if is_jooble and len(rk) >= 8 and any(
+                (norm_role_company_key(ej.get("title", "")) == rk and len(rk) >= 8)
+                for ej in jobs
+            ):
+                seen.add(nu)
+                skipped_dou_dup += 1
+                continue
+
+        if nu in seen or nu in all_urls:
+            continue
         if is_noise(title, workspace):
             seen.add(nu)
             continue
-        tk = norm_title_key(title)
-        if len(tk) >= 12 and tk in title_keys:
+        if len(tk) >= 12 and tk in any_keys:
             seen.add(nu)
             continue
+
         seen.add(nu)
+        all_urls.add(nu)
         if len(tk) >= 12:
-            title_keys.add(tk)
-        jid = extract_job_id(nu, workspace, added, ext_id=item.get("ext_id"))
+            any_keys.add(tk)
+            if is_dou_item:
+                dou_keys.add(tk)
+        if len(rk) >= 8 and is_dou_item:
+            dou_keys.add(rk)
+
+        jid = item_dou_id or extract_job_id(nu, workspace, added, ext_id=item.get("ext_id"))
+        if is_dou_item:
+            dou_ids.add(str(jid))
+
         jobs.insert(0, {
-            "id": str(jid), "workspace": workspace, "source": item.get("source", "Google + Flash"),
-            "source_type": item.get("source_type", "EXTERNAL"), "title": title,
-            "url": item.get("url", ""), "real_url": item.get("real_url", ""),
+            "id": str(jid),
+            "workspace": workspace,
+            "source": "DOU DefTech" if is_dou_item else item.get("source", "Google + Flash"),
+            "source_type": "DOU" if is_dou_item else item.get("source_type", "EXTERNAL"),
+            "title": title,
+            "url": item.get("url", ""),
+            "real_url": item.get("url", "") if is_dou_item else item.get("real_url", ""),
             "apply_url": item.get("apply_url", ""),
-            "status": "new_triage", "has_file": False, "verified": False,
-            "found_at": now_str, "ai_score": "", "ai_summary": "", "ai_requirements": [],
-            "ai_tips": "", "cv_tweak": False, "cv_note": "", "question_for_user": "",
-            "user_answer": "", "letter": "", "desc": (item.get("desc", "") or "")[:1200],
+            "status": "new_triage",
+            "has_file": False,
+            "verified": False,
+            "found_at": now_str,
+            "ai_score": "",
+            "ai_summary": "",
+            "ai_requirements": [],
+            "ai_tips": "",
+            "cv_tweak": False,
+            "cv_note": "",
+            "question_for_user": "",
+            "user_answer": "",
+            "letter": "",
+            "desc": (item.get("desc", "") or "")[:1200],
             "full_desc": (item.get("full_desc", "") or "")[:4500],
         })
         added += 1
+
     if added:
         storage.set_json(f"jobs:{workspace}", jobs)
     save_seen(seen)
@@ -534,15 +689,15 @@ def run_scan(workspace="miltech"):
             ("Lobby X", scan_lobbyx),
             ("TG MilTech", scan_telegram_miltech),
             ("Djinni", scan_djinni_miltech),
-            ("Jooble API", lambda: scan_jooble("miltech")),
             ("Work.ua", lambda: scan_work_ua(["бпла", "miltech"])),
+            ("Jooble API", lambda: scan_jooble("miltech")),
         ]
     else:
         tasks = [
-            ("Jooble API", lambda: scan_jooble("agro")),
             ("Robota.ua", scan_robota_ua_agro),
-            ("Work.ua Агро", lambda: scan_work_ua(["операційний менеджер агро", "проєктний менеджер агро", "агродрон", "сільгосптехніка менеджер", "agritech"], "Work.ua")),
+            ("Work.ua Агро", lambda: scan_work_ua(["https://www.work.ua/jobs-kyiv-agriculture/", "https://www.work.ua/jobs-kyiv-agriculture/?page=2", "агродрон", "сільгосптехніка", "агро менеджер"], "Work.ua")),
             ("AgroRobota", scan_agrorobota),
+            ("Jooble API", lambda: scan_jooble("agro")),
         ]
 
     raw, errors, by_source = [], [], {}
