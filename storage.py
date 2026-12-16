@@ -5,23 +5,31 @@ import requests
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-def _now_kyiv():
+
+def now_kyiv():
     try:
-        return datetime.now(ZoneInfo("Europe/Kyiv"))
+        return datetime.now(ZoneInfo("Europe/Kyiv")).replace(tzinfo=None)
     except Exception:
         return datetime.now()
 
+
 def now_hms():
-    return _now_kyiv().strftime("%H:%M:%S")
+    return now_kyiv().strftime("%H:%M:%S")
+
 
 def now_ymd_hm():
-    return _now_kyiv().strftime("%Y-%m-%d %H:%M")
+    return now_kyiv().strftime("%Y-%m-%d %H:%M")
 
-def _load_dotenv():
+
+def now_ymd():
+    return now_kyiv().strftime("%Y-%m-%d")
+
+
+def load_dotenv():
     p = os.path.join(BASE_DIR, ".env")
     if not os.path.exists(p):
         return
-    with open(p, "r", encoding="utf-8") as f:
+    with open(p, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
@@ -29,16 +37,20 @@ def _load_dotenv():
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
-_load_dotenv()
+
+load_dotenv()
+
 
 def _creds():
     url = (os.environ.get("UPSTASH_REDIS_REST_URL") or "").rstrip("/")
     tok = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or "").strip()
     return url, tok
 
+
 def is_remote():
     u, t = _creds()
     return bool(u and t)
+
 
 def _cmd(args, timeout=12):
     u, t = _creds()
@@ -46,10 +58,12 @@ def _cmd(args, timeout=12):
     r.raise_for_status()
     return r.json().get("result")
 
+
 def ping():
     if not is_remote():
         return False
     return _cmd(["PING"]) == "PONG"
+
 
 def _local_path(key):
     mapping = {
@@ -60,6 +74,7 @@ def _local_path(key):
     }
     name = mapping.get(key, f"state_{key.replace(':', '_')}.json")
     return os.path.join(BASE_DIR, name)
+
 
 def get_json(key, default):
     if is_remote():
@@ -73,6 +88,7 @@ def get_json(key, default):
     with open(p, "r", encoding="utf-8") as f:
         return json.load(f)
 
+
 def set_json(key, data, mirror_local=True):
     txt = json.dumps(data, ensure_ascii=False)
     remote = is_remote()
@@ -83,11 +99,13 @@ def set_json(key, data, mirror_local=True):
         with open(p, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
+
 def get_web_pause_state():
     info = get_json("web_paused", {"paused": False, "at": ""})
     if not isinstance(info, dict):
         return {"paused": False, "at": ""}
     return {"paused": bool(info.get("paused", False)), "at": info.get("at", "")}
+
 
 def is_web_paused():
     try:
@@ -95,16 +113,20 @@ def is_web_paused():
     except Exception:
         return False
 
+
 def set_web_paused(paused):
     state = {"paused": bool(paused), "at": now_hms()}
     set_json("web_paused", state, mirror_local=False)
     return state
 
+
 def get_queue():
     return get_json("queue", [])
 
+
 def clear_queue():
     set_json("queue", [], mirror_local=False)
+
 
 def push_task(task_type, ws="miltech", payload=None, label=""):
     q = get_queue()
@@ -121,6 +143,7 @@ def push_task(task_type, ws="miltech", payload=None, label=""):
     set_json("queue", q, mirror_local=False)
     return task
 
+
 def pop_task():
     q = get_queue()
     if not q:
@@ -129,8 +152,10 @@ def pop_task():
     set_json("queue", q, mirror_local=False)
     return task
 
+
 def set_active_task(info):
     set_json("active_task", info or {}, mirror_local=False)
+
 
 def get_active_task():
     info = get_json("active_task", {})
@@ -141,38 +166,51 @@ def get_active_task():
         info["stale"] = True
     return info
 
+
 def add_history(entry):
     hist = get_json("history", [])
     hist.insert(0, entry)
-    if len(hist) > 25:
-        hist = hist[:25]
+    if len(hist) > 30:
+        hist = hist[:30]
     set_json("history", hist, mirror_local=False)
+
 
 def get_history():
     return get_json("history", [])
 
+
 def append_log(msg):
     logs = get_json("log", [])
     logs.append(f"[{now_hms()}] {msg}")
-    if len(logs) > 60:
-        logs = logs[-60:]
+    if len(logs) > 80:
+        logs = logs[-80:]
     set_json("log", logs, mirror_local=False)
+
 
 def get_logs():
     return get_json("log", [])
 
-def touch_mac_ping(chrome_ok=None, flash_ok=None, note=""):
-    prev = get_json("mac_ping", {}) if (chrome_ok is None or flash_ok is None) else {}
+
+def touch_mac_ping(chrome_ok=None, flash_ok=None, agy_ok=None, tg_ok=None, ai_backend=None, note=""):
+    prev = get_json("mac_ping", {})
+    if not isinstance(prev, dict):
+        prev = {}
     set_json("mac_ping", {
         "ts": time.time(),
         "at": now_hms(),
-        "chrome_ok": prev.get("chrome_ok") if chrome_ok is None else bool(chrome_ok),
-        "flash_ok": prev.get("flash_ok") if flash_ok is None else bool(flash_ok),
-        "note": note,
+        "chrome_ok": prev.get("chrome_ok", False) if chrome_ok is None else bool(chrome_ok),
+        "flash_ok": prev.get("flash_ok", False) if flash_ok is None else bool(flash_ok),
+        "agy_ok": prev.get("agy_ok", False) if agy_ok is None else bool(agy_ok),
+        "tg_ok": prev.get("tg_ok", False) if tg_ok is None else bool(tg_ok),
+        "ai_backend": prev.get("ai_backend", "agy") if ai_backend is None else str(ai_backend),
+        "note": note or prev.get("note", ""),
     }, mirror_local=False)
+
 
 def get_mac_status():
     info = get_json("mac_ping", {})
+    if not isinstance(info, dict):
+        info = {}
     ts = info.get("ts", 0)
     online = (time.time() - ts) < 180 if ts else False
     return {
@@ -180,5 +218,26 @@ def get_mac_status():
         "last_seen": info.get("at", ""),
         "chrome_ok": bool(info.get("chrome_ok", False)) if online else False,
         "flash_ok": bool(info.get("flash_ok", False)) if online else False,
+        "agy_ok": bool(info.get("agy_ok", False)) if online else False,
+        "tg_ok": bool(info.get("tg_ok", False)) if online else False,
+        "ai_backend": info.get("ai_backend", "agy") if online else "",
         "note": info.get("note", ""),
     }
+
+
+def get_self_report():
+    rep = get_json("self_report", {})
+    return rep if isinstance(rep, dict) else {}
+
+
+def set_self_report(rep):
+    set_json("self_report", rep or {}, mirror_local=False)
+
+
+def get_resumes_meta():
+    m = get_json("resumes_meta", {"files": ["resume.pdf"], "default": "resume.pdf"})
+    return m if isinstance(m, dict) else {"files": ["resume.pdf"], "default": "resume.pdf"}
+
+
+def set_resumes_meta(meta):
+    set_json("resumes_meta", meta or {"files": ["resume.pdf"], "default": "resume.pdf"}, mirror_local=False)

@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>JobBot v5.0 — MilTech & Агро</title>
+<style>
+:root {
+  --bg: #0B1120;
+  --surface: #111827;
+  --card: #161F31;
+  --card-2: #1E293B;
+  --border: #273449;
+  --text: #F1F5F9;
+  --muted: #94A3B8;
+  --blue: #2563EB;
+  --blue-h: #1D4ED8;
+  --green: #16A34A;
+  --green-h: #15803D;
+  --amber: #D97706;
+  --red: #DC2626;
+  --cyan: #0EA5E9;
+  --radius: 14px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  width: 100%; max-width: 100vw;
+  overflow-x: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font-size: 14px; line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: #60A5FA; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.app {
+  width: 100%; max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 12px 92px;
+  overflow-x: hidden;
+}
+
+/* Top bar */
+.topbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ws-switch {
+  display: flex; flex: 1 1 220px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 4px; gap: 4px;
+}
+.ws-btn {
+  flex: 1; min-width: 0; border: none; background: transparent;
+  color: var(--muted); font-weight: 700; font-size: 13px;
+  padding: 9px 10px; border-radius: 9px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ws-btn.active { background: #1E293B; color: #fff; box-shadow: inset 0 0 0 1px #3B82F6; }
+.top-tools { display: flex; gap: 6px; flex-shrink: 0; }
+.icon-btn {
+  position: relative;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); border-radius: 10px; padding: 8px 11px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.icon-btn:hover { background: var(--card-2); }
+.dot-badge {
+  position: absolute; top: -4px; right: -4px;
+  background: var(--amber); color: #fff; font-size: 10px; font-weight: 800;
+  padding: 1px 5px; border-radius: 99px;
+}
+
+/* Status strip */
+.status-strip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 8px 10px; margin-bottom: 10px;
+}
+.st-main {
+  display: flex; align-items: center; gap: 7px; font-weight: 600;
+  font-size: 13px; margin-right: auto; min-width: 0;
+}
+.st-dot { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; flex-shrink: 0; }
+.st-dot.busy { background: #38BDF8; box-shadow: 0 0 0 3px rgba(56,189,248,.22); }
+.st-dot.off { background: #F59E0B; }
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; max-width: 100%;
+}
+.pill:hover { border-color: #475569; }
+.pill.warn { background: #451A03; border-color: #D97706; color: #FDE68A; }
+
+/* Action toolbar */
+.toolbar {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  margin-bottom: 10px;
+}
+.btn {
+  border: 1px solid transparent; border-radius: 10px;
+  padding: 9px 14px; font-size: 13px; font-weight: 700;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background .15s, border-color .15s;
+}
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--blue-h); }
+.btn-green { background: var(--green); color: #fff; }
+.btn-green:hover:not(:disabled) { background: var(--green-h); }
+.btn-cyan { background: #0284C7; color: #fff; }
+.btn-cyan:hover:not(:disabled) { background: #0369A1; }
+.btn-soft { background: var(--card-2); border-color: var(--border); color: var(--text); }
+.btn-soft:hover:not(:disabled) { background: #293548; }
+.btn-danger { background: #3B1219; border-color: #7F1D1D; color: #FCA5A5; }
+.btn-danger:hover:not(:disabled) { background: #5B1923; }
+.btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; font-weight: 600; }
+
+.search-row {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.search-in {
+  flex: 1 1 200px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--text);
+}
+.search-in:focus { outline: none; border-color: #3B82F6; }
+
+/* Log bar */
+.log-strip {
+  background: #0F172A; border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 11px; margin-bottom: 12px;
+  font-size: 12px; color: #CBD5E1; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Batch bar */
+.batch-bar {
+  display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  background: #172554; border: 1px solid #2563EB;
+  border-radius: 12px; padding: 9px 12px; margin-bottom: 12px;
+}
+.batch-bar.show { display: flex; }
+
+/* Cards */
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px;
+  min-width: 0; overflow: hidden;
+}
+.card-head {
+  display: flex; align-items: flex-start; gap: 10px;
+}
+.card-check {
+  width: 18px; height: 18px; margin-top: 3px; flex-shrink: 0; accent-color: #3B82F6; cursor: pointer;
+}
+.card-title-wrap { flex: 1; min-width: 0; }
+.card-title {
+  font-size: 15px; font-weight: 700; color: #F8FAFC;
+  word-break: break-word; overflow-wrap: anywhere;
+  display: inline-block; line-height: 1.35;
+}
+.score-badge {
+  flex-shrink: 0; font-size: 12px; font-weight: 800;
+  padding: 4px 9px; border-radius: 999px;
+  background: #1E293B; color: #93C5FD; border: 1px solid #334155;
+}
+.score-badge.hi { background: #052E16; color: #4ADE80; border-color: #166534; }
+.score-badge.mid { background: #172554; color: #60A5FA; border-color: #1D4ED8; }
+.score-badge.lo { background: #451A03; color: #FBBF24; border-color: #92400E; }
+
+.tags {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.tag {
+  font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 7px;
+  background: #1E293B; color: #CBD5E1; border: 1px solid #334155;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tag.green { background: #052E16; color: #4ADE80; border-color: #166534; }
+.tag.blue { background: #0C4A6E; color: #7DD3FC; border-color: #0369A1; }
+.tag.amber { background: #451A03; color: #FDE68A; border-color: #B45309; }
+.tag.purple { background: #2E1065; color: #DDD6FE; border-color: #6D28D9; }
+.tag.red { background: #450A0A; color: #FCA5A5; border-color: #991B1B; }
+
+.summary-box {
+  background: #0F172A; border: 1px solid #1E293B;
+  border-radius: 10px; padding: 10px 12px; margin-top: 10px;
+}
+.box-lbl {
+  font-size: 10px; font-weight: 800; letter-spacing: .06em;
+  color: #64748B; text-transform: uppercase; margin-bottom: 5px;
+}
+.summary-txt { font-size: 13px; color: #E2E8F0; word-break: break-word; }
+.req-list {
+  margin: 7px 0 0; padding-left: 16px; font-size: 12px; color: #CBD5E1;
+}
+.req-list li { margin-bottom: 2px; }
+.tips-txt {
+  margin-top: 8px; font-size: 12.5px; color: #FDE68A;
+  word-break: break-word;
+}
+
+/* Expandable full description */
+details.desc-det {
+  margin-top: 9px; background: #0B1120; border: 1px solid #1E293B;
+  border-radius: 10px; padding: 7px 10px;
+}
+details.desc-det summary {
+  cursor: pointer; font-size: 12px; font-weight: 700; color: #93C5FD;
+  user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.desc-full {
+  margin-top: 8px; font-size: 12.5px; color: #CBD5E1;
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 260px; overflow-y: auto; line-height: 1.5;
+  border-top: 1px solid #1E293B; padding-top: 8px;
+}
+
+/* Resume strip */
+.cv-strip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; padding: 8px 10px;
+  background: #0F172A; border: 1px solid #1E293B; border-radius: 10px;
+}
+.cv-select {
+  flex: 1 1 160px; min-width: 0;
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--text);
+}
+.cv-changes {
+  width: 100%; font-size: 11.5px; color: #86EFAC;
+  margin-top: 4px; padding-left: 16px;
+}
+
+/* Letter */
+.letter-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 10px; margin-bottom: 5px; flex-wrap: wrap;
+}
+.letter-ta {
+  width: 100%; min-height: 92px; resize: vertical;
+  background: #0F172A; border: 1px solid #334155; border-radius: 10px;
+  padding: 9px 11px; font-size: 13px; color: #F1F5F9; line-height: 1.45;
+}
+.letter-ta:focus { outline: none; border-color: #3B82F6; }
+
+/* Card footer actions */
+.card-actions {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+}
+.card-actions .btn-main { flex: 1 1 180px; }
+
+/* Funnel in Sent tab */
+.funnel-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid #1E293B;
+}
+.stage-select {
+  background: var(--card-2); border: 1px solid #3B82F6;
+  border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; color: #fff;
+}
+
+/* Bottom nav */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: rgba(11, 17, 32, .96); backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  z-index: 40;
+}
+.bottom-inner {
+  max-width: 960px; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+}
+.tab-btn {
+  border: none; background: transparent; color: var(--muted);
+  border-radius: 10px; padding: 6px 4px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 0;
+}
+.tab-btn .cnt { font-size: 15px; font-weight: 800; color: var(--text); }
+.tab-btn .lbl { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tab-btn.active { background: #1E293B; box-shadow: inset 0 0 0 1px #3B82F6; }
+.tab-btn.active .lbl { color: #93C5FD; }
+
+/* Modals */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(2, 6, 23, .78);
+  display: none; align-items: center; justify-content: center;
+  padding: 12px; z-index: 90;
+}
+.modal-bg.open { display: flex; }
+.modal {
+  width: 100%; max-width: 720px; max-height: 90vh;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;
+}
+.modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 16px; border-bottom: 1px solid var(--border);
+}
+.modal-head h3 { margin: 0; font-size: 15px; }
+.modal-close {
+  border: none; background: var(--card-2); color: #CBD5E1;
+  width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px;
+}
+.modal-body {
+  padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+}
+
+.status-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.stat-tile {
+  background: var(--card-2); padding: 10px 12px; border-radius: 10px; min-width: 0;
+}
+.stat-tile .k { color: var(--muted); font-size: 11px; }
+.stat-tile .v { font-weight: 700; margin-top: 3px; font-size: 12.5px; word-break: break-word; }
+
+/* Tinder overlay */
+.tinder-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 16px; touch-action: pan-y;
+}
+.tinder-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+
+/* Empty state & toast */
+.empty {
+  text-align: center; padding: 36px 16px; color: var(--muted);
+  background: var(--surface); border: 1px dashed var(--border); border-radius: 14px;
+}
+.toast {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  background: #1E293B; color: #fff; border: 1px solid #3B82F6;
+  padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  z-index: 120; display: none; max-width: calc(100vw - 24px); text-align: center;
+  box-shadow: 0 10px 25px rgba(0,0,0,.45);
+}
+.toast.show { display: block; }
+
+/* Mobile-first tight layout */
+@media (max-width: 640px) {
+  .app { padding: 10px 10px 88px; }
+  .topbar { gap: 6px; }
+  .ws-switch { flex: 1 1 100%; }
+  .top-tools { width: 100%; justify-content: space-between; }
+  .top-tools .icon-btn { flex: 1; justify-content: center; padding: 8px 6px; font-size: 12.5px; }
+  .toolbar .btn { flex: 1 1 calc(50% - 4px); padding: 9px 10px; font-size: 12.5px; }
+  .status-grid { grid-template-columns: 1fr; }
+  .card { padding: 12px; }
+  .card-actions .btn { flex: 1 1 100%; }
+  .card-actions .btn-half { flex: 1 1 calc(50% - 4px); }
+}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+
+<div class="app">
+  <!-- Top Workspace Switcher & Tools -->
+  <div class="topbar">
+    <div class="ws-switch">
+      <button class="ws-btn active" id="ws_miltech" onclick="switchWS('miltech')">🛡 MilTech</button>
+      <button class="ws-btn" id="ws_agro" onclick="switchWS('agro')">🌾 Агро</button>
+    </div>
+    <div class="top-tools">
+      <button class="icon-btn" onclick="openTinder()">🃏 Тіндер</button>
+      <button class="icon-btn" id="btn_improve" onclick="openImproveModal()">🧠 Поради</button>
+      <button class="icon-btn" onclick="openSettings()">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Compact Status Strip (wraps cleanly on iPhone) -->
+  <div class="status-strip">
+    <div class="st-main">
+      <span class="st-dot" id="st_dot"></span>
+      <span id="st_text">Готово до роботи</span>
+    </div>
+    <button class="pill" id="pill_status" onclick="openQueueModal()">🟢 Статус</button>
+    <button class="pill" id="pill_pause" onclick="toggleWebPause()" style="display:none;">⏸ Стоп AI</button>
+  </div>
+
+  <!-- Primary Action Buttons -->
+  <div class="toolbar" id="admin_toolbar">
+    <button class="btn btn-primary" onclick="scanNow()">🔎 Знайти нові</button>
+    <button class="btn btn-soft" onclick="runFlowAI()">⚡ Перевірити потік</button>
+    <button class="btn btn-soft" id="btn_enrich" onclick="runEnrich()">📄 Повні описи</button>
+    <button class="btn btn-soft" onclick="openRejected()">🗑 Відхилені (<span id="rej_cnt">0</span>)</button>
+  </div>
+
+  <!-- Search Filter -->
+  <div class="search-row">
+    <input class="search-in" id="search_in" placeholder="Фільтр по назві, компанії або джерелу..." oninput="renderCards()">
+  </div>
+
+  <!-- Live Log Preview -->
+  <div class="log-strip" id="log_strip" onclick="openQueueModal()">Завантаження стану...</div>
+
+  <!-- Batch DOU Send Bar -->
+  <div class="batch-bar" id="batch_bar">
+    <span id="batch_txt">Обрано: 0</span>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-green btn-sm" onclick="submitSelected()">Надіслати обрані (DOU)</button>
+      <button class="btn btn-soft btn-sm" onclick="clearSel()">Скинути</button>
+    </div>
+  </div>
+
+  <!-- Cards Container -->
+  <div class="cards" id="cards"></div>
+</div>
+
+<!-- Bottom Navigation -->
+<div class="bottom-nav">
+  <div class="bottom-inner">
+    <button class="tab-btn" id="tab_flow" onclick="showTab('flow')"><span class="cnt" id="cnt_flow">0</span><span class="lbl">Потік</span></button>
+    <button class="tab-btn active" id="tab_selected" onclick="showTab('selected')"><span class="cnt" id="cnt_selected">0</span><span class="lbl">Відібрані</span></button>
+    <button class="tab-btn" id="tab_attention" onclick="showTab('attention')"><span class="cnt" id="cnt_attention">0</span><span class="lbl">Увага</span></button>
+    <button class="tab-btn" id="tab_sent" onclick="showTab('sent')"><span class="cnt" id="cnt_sent">0</span><span class="lbl">Подані</span></button>
+  </div>
+</div>
+
+<!-- Queue & Status Modal -->
+<div class="modal-bg" id="queue_modal" onclick="if(event.target===this)closeModal('queue_modal')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📋 Статус системи, черга та діагностика (v5.0)</h3>
+      <button class="modal-close" onclick="closeModal('queue_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="queue_modal_body"></div>
+  </div>
+</div>
+
+<!-- Self-Check & Self-Improve Modal -->
+<div class="modal-bg" id="improve_modal" onclick="if(event.target===this)closeModal('improve_modal')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🧠 Self-Check & Self-Improve — Поради дня</h3>
+      <button class="modal-close" onclick="closeModal('improve_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="improve_modal_body"></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-bg" id="settings_modal" onclick="if(event.target===this)closeModal('settings_modal')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>⚙️ Налаштування та інструменти</h3>
+      <button class="modal-close" onclick="closeModal('settings_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="settings_modal_body"></div>
+  </div>
+</div>
+
+<!-- Rejected Modal -->
+<div class="modal-bg" id="rejected_modal" onclick="if(event.target===this)closeModal('rejected_modal')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🗑 Відхилені вакансії</h3>
+      <button class="modal-close" onclick="closeModal('rejected_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="rejected_modal_body"></div>
+  </div>
+</div>
+
+<!-- Tinder Modal -->
+<div class="modal-bg" id="tinder_modal" onclick="if(event.target===this)closeModal('tinder_modal')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="tinder_title">🃏 Швидкий відбір</h3>
+      <button class="modal-close" onclick="closeModal('tinder_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="tinder_body"></div>
+  </div>
+</div>
+
+<script>
+let WS = localStorage.getItem('jobbot_ws') || 'miltech';
+let TAB = 'selected';
+let JOBS = [];
+let LAST_STATE = null;
+let ROLE = 'admin';
+let SELECTED_IDS = new Set();
+let T_DECK = [];
+let T_UNDO = [];
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+async function apiPost(path, body = {}) {
+  const sep = path.includes('?') ? '&' : '?';
+  const r = await fetch(`${path}${sep}ws=${encodeURIComponent(WS)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function parseScoreNum(s) {
+  const m = String(s || '').match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+function daysSince(ymd) {
+  if (!ymd) return 0;
+  const d = new Date(String(ymd).replace(' ', 'T'));
+  if (isNaN(d.getTime())) return 0;
+  return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+}
+
+function switchWS(w) {
+  WS = w;
+  localStorage.setItem('jobbot_ws', w);
+  SELECTED_IDS.clear();
+  document.getElementById('ws_miltech').classList.toggle('active', w === 'miltech');
+  document.getElementById('ws_agro').classList.toggle('active', w === 'agro');
+  loadAll(true);
+}
+
+function showTab(t) {
+  TAB = t;
+  ['flow', 'selected', 'attention', 'sent'].forEach(k => {
+    document.getElementById('tab_' + k).classList.toggle('active', k === t);
+  });
+  renderCards();
+}
+
+function toggleSel(id) {
+  id = String(id);
+  if (SELECTED_IDS.has(id)) SELECTED_IDS.delete(id);
+  else SELECTED_IDS.add(id);
+  updateBatchBar();
+}
+
+function clearSel() {
+  SELECTED_IDS.clear();
+  updateBatchBar();
+  renderCards();
+}
+
+function updateBatchBar() {
+  const bar = document.getElementById('batch_bar');
+  const cnt = SELECTED_IDS.size;
+  bar.classList.toggle('show', cnt > 0 && ROLE !== 'guest');
+  document.getElementById('batch_txt').textContent = `Обрано DOU-вакансій: ${cnt}`;
+}
+
+function splitBuckets() {
+  const flow = JOBS.filter(j => j.status === 'new_triage');
+  const sent = JOBS.filter(j => j.status === 'sent' || j.status === 'already_applied');
+  const rejected = JOBS.filter(j => j.status === 'rejected');
+  const attention = JOBS.filter(j =>
+    (j.status === 'paused_captcha' || j.status === 'paused_question' || j.question_for_user) &&
+    !['sent', 'already_applied', 'rejected'].includes(j.status)
+  );
+  const attnIds = new Set(attention.map(j => String(j.id)));
+  const selected = JOBS.filter(j =>
+    !['new_triage', 'sent', 'already_applied', 'rejected'].includes(j.status) &&
+    !attnIds.has(String(j.id))
+  );
+  selected.sort((a, b) => parseScoreNum(b.ai_score) - parseScoreNum(a.ai_score));
+  return { flow, selected, attention, sent, rejected };
+}
+
+function renderCards() {
+  const box = document.getElementById('cards');
+  // Preserve open <details> and active typing
+  if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') {
+    return;
+  }
+  const openDescIds = new Set();
+  box.querySelectorAll('details[data-jid]').forEach(el => {
+    if (el.open) openDescIds.add(el.getAttribute('data-jid'));
+  });
+
+  const { flow, selected, attention, sent, rejected } = splitBuckets();
+  document.getElementById('cnt_flow').textContent = flow.length;
+  document.getElementById('cnt_selected').textContent = selected.length;
+  document.getElementById('cnt_attention').textContent = attention.length;
+  document.getElementById('cnt_sent').textContent = sent.length;
+  document.getElementById('rej_cnt').textContent = rejected.length;
+
+  const needEnrich = selected.filter(j => !(j.ai_summary || '').trim() || !j.page_enriched).length;
+  const eb = document.getElementById('btn_enrich');
+  if (eb) eb.textContent = needEnrich ? `📄 Повні описи (${needEnrich})` : '📄 Повні описи ✓';
+
+  const q = (document.getElementById('search_in').value || '').trim().toLowerCase();
+  const listMap = { flow, selected, attention, sent };
+  let items = listMap[TAB] || [];
+  if (q) {
+    items = items.filter(j =>
+      `${j.title || ''} ${j.source || ''} ${j.ai_summary || ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  if (!items.length) {
+    box.innerHTML = `<div class="empty">У вкладці «${TAB === 'flow' ? 'Потік' : TAB === 'selected' ? 'Відібрані' : TAB === 'attention' ? 'Увага' : 'Подані'}» зараз порожньо.</div>`;
+    return;
+  }
+
+  const isAdmin = ROLE !== 'guest';
+  const resumesMeta = (LAST_STATE && LAST_STATE.resumes) || { files: ['resume.pdf'], default: 'resume.pdf' };
+  const hrStages = (LAST_STATE && LAST_STATE.hr_stages) || ['Подано', 'Очікую', 'Скринінг', 'Інтерв\'ю', 'Тестове', 'Офер', 'Відмова'];
+
+  box.innerHTML = items.map(j => {
+    const jid = String(j.id);
+    const sc = parseScoreNum(j.ai_score);
+    const scCls = sc >= 8 ? 'hi' : (sc >= 6 ? 'mid' : 'lo');
+    const link = j.apply_url || j.real_url || j.url || '#';
+    const isDou = j.source_type === 'DOU';
+    const stTag = isDou
+      ? (j.status === 'sent' ? ['Подано', 'green'] : ['Готова до подачі (DOU)', 'green'])
+      : (j.status === 'sent' ? ['Подано', 'green'] : ['Зовнішній сайт', 'blue']);
+    const hasBooking = j.has_booking || /бронюв/i.test(`${j.title || ''} ${j.ai_summary || ''} ${j.desc || ''}`);
+    const fullText = (j.full_desc || j.desc || '').trim();
+    const reqs = Array.isArray(j.ai_requirements) ? j.ai_requirements : [];
+
+    // Resume options for this card
+    const resOpts = [...(resumesMeta.files || ['resume.pdf'])];
+    if (j.cv_tailored_file && !resOpts.includes(j.cv_tailored_file)) {
+      resOpts.unshift(j.cv_tailored_file);
+    }
+    const chosenRes = j.selected_resume || j.cv_tailored_file || resumesMeta.default || 'resume.pdf';
+    const cvChanges = Array.isArray(j.cv_tailored_changes) ? j.cv_tailored_changes : [];
+
+    // Follow-up check for Sent tab
+    const stage = j.hr_stage || 'Подано';
+    const dSince = daysSince(j.applied_at || j.found_at);
+    const needFollowup = (TAB === 'sent' && (stage === 'Подано' || stage === 'Очікую') && dSince >= 5);
+
+    const openAttr = openDescIds.has(jid) ? ' open' : '';
+
+    return `<div class="card" id="card_${esc(jid)}">
+      <div class="card-head">
+        ${isAdmin && isDou && TAB === 'selected' ? `<input type="checkbox" class="card-check" ${SELECTED_IDS.has(jid) ? 'checked' : ''} onchange="toggleSel('${esc(jid)}')">` : ''}
+        <div class="card-title-wrap">
+          <a class="card-title" href="${esc(link)}" target="_blank" rel="noopener">${esc(j.title || 'Без назви')}</a>
+        </div>
+        ${j.ai_score ? `<span class="score-badge ${scCls}">${esc(j.ai_score)}</span>` : ''}
+      </div>
+
+      <div class="tags">
+        <span class="tag ${stTag[1]}">${stTag[0]}</span>
+        <span class="tag">${esc(j.source || 'Джерело')}</span>
+        ${j.work_format ? `<span class="tag purple">${esc(j.work_format)}</span>` : ''}
+        ${hasBooking ? `<span class="tag blue">🛡 Бронювання</span>` : ''}
+        ${j.cv_tailored_file ? `<span class="tag green">✨ CV адаптовано</span>` : (j.cv_tweak ? `<span class="tag amber">CV: варто підкрутити</span>` : `<span class="tag green">Резюме: OK</span>`)}
+        ${needFollowup ? `<span class="tag amber">⏰ Follow-up (${dSince} дн.)</span>` : ''}
+      </div>
+
+      ${(j.ai_summary || reqs.length || j.ai_tips) ? `
+      <div class="summary-box">
+        <div class="box-lbl">Суть вакансії</div>
+        <div class="summary-txt">${esc(j.ai_summary || j.desc || 'Ще не проаналізовано — натисни «Перевірити потік».')}</div>
+        ${reqs.length ? `<ul class="req-list">${reqs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+        ${j.ai_tips ? `<div class="tips-txt">💡 ${esc(j.ai_tips)}</div>` : ''}
+      </div>` : ''}
+
+      ${fullText ? `
+      <details class="desc-det" data-jid="${esc(jid)}"${openAttr}>
+        <summary>
+          <span>📄 Повний опис і вимоги (${fullText.length} симв.)</span>
+          ${j.apply_url ? `<a href="${esc(j.apply_url)}" target="_blank" onclick="event.stopPropagation()" style="font-size:11px;">Пряма форма ↗</a>` : ''}
+        </summary>
+        <div class="desc-full">${esc(fullText)}</div>
+      </details>` : ''}
+
+      ${TAB !== 'sent' && isAdmin ? `
+      <div class="cv-strip">
+        <span style="font-size:12px;color:#94A3B8;font-weight:700;">📎 Резюме:</span>
+        <select class="cv-select" onchange="updateJob('${esc(jid)}',{selected_resume:this.value})">
+          ${resOpts.map(f => `<option value="${esc(f)}" ${f === chosenRes ? 'selected' : ''}>${esc(f.replace(/^resumes\//,''))}</option>`).join('')}
+        </select>
+        <button class="btn btn-soft btn-sm" onclick="tailorCV('${esc(jid)}')">✨ Адаптувати CV</button>
+        ${cvChanges.length ? `<ul class="cv-changes">${cvChanges.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+      </div>` : ''}
+
+      ${(TAB === 'selected' || TAB === 'attention' || j.letter) ? `
+      <div class="letter-head">
+        <span style="font-size:12px;color:#94A3B8;font-weight:700;">Запропонований лист</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-soft btn-sm" onclick="copyLetter('${esc(jid)}')">📋 Скопіювати</button>
+          ${isAdmin ? `<button class="btn btn-soft btn-sm" onclick="rewriteJob('${esc(jid)}')">✍️ Переписати</button>` : ''}
+        </div>
+      </div>
+      <textarea class="letter-ta" id="ta_${esc(jid)}" ${isAdmin ? '' : 'readonly'} onblur="saveLetter('${esc(jid)}')">${esc(j.letter || '')}</textarea>` : ''}
+
+      ${TAB === 'sent' ? `
+      <div class="funnel-row">
+        <span style="font-size:12px;color:#94A3B8;">Статус воронки:</span>
+        <select class="stage-select" ${isAdmin ? '' : 'disabled'} onchange="updateJob('${esc(jid)}',{hr_stage:this.value})">
+          ${hrStages.map(st => `<option value="${esc(st)}" ${st === stage ? 'selected' : ''}>${esc(st)}</option>`).join('')}
+        </select>
+        <span style="font-size:12px;color:#94A3B8;margin-left:auto;">Подано: ${esc(j.applied_at || j.found_at || '—')}</span>
+      </div>` : (isAdmin ? `
+      <div class="card-actions">
+        ${isDou
+          ? `<button class="btn btn-green btn-main" onclick="submitJobs(['${esc(jid)}'])">🚀 Надіслати відгук (DOU)</button>`
+          : `<button class="btn btn-cyan btn-main" onclick="fillExternalForm('${esc(jid)}')">⚡ Заповнити форму на Mac</button>
+             <button class="btn btn-soft btn-half" onclick="openAndCopy('${esc(jid)}','${esc(link)}')">🔗 Відкрити + лист</button>
+             <button class="btn btn-soft btn-half" onclick="updateJob('${esc(jid)}',{status:'sent'})">✅ Подано</button>`}
+        <button class="btn btn-danger btn-half" onclick="updateJob('${esc(jid)}',{status:'rejected'})">✕ Не підходить</button>
+      </div>` : '')}
+    </div>`;
+  }).join('');
+}
+
+async function saveLetter(id) {
+  const ta = document.getElementById('ta_' + id);
+  if (!ta) return;
+  await updateJob(id, { letter: ta.value }, true);
+}
+
+function copyLetter(id) {
+  const ta = document.getElementById('ta_' + id);
+  const txt = ta ? ta.value : ((JOBS.find(j => String(j.id) === String(id)) || {}).letter || '');
+  if (!txt) { toast('Лист порожній'); return; }
+  navigator.clipboard.writeText(txt).then(() => toast('Лист скопійовано ✓')).catch(() => toast('Не вдалося скопіювати'));
+}
+
+function openAndCopy(id, url) {
+  copyLetter(id);
+  if (url && url !== '#') window.open(url, '_blank', 'noopener');
+}
+
+async function updateJob(id, patch, silent = false) {
+  await apiPost('/api/update', Object.assign({ id, ws: WS }, patch));
+  const j = JOBS.find(x => String(x.id) === String(id));
+  if (j) Object.assign(j, patch);
+  if (!silent) {
+    toast('Оновлено ✓');
+    renderCards();
+  }
+}
+
+async function scanNow() {
+  toast(`Сканую ${WS.toUpperCase()}...`);
+  await apiPost('/api/scan');
+  setTimeout(() => loadAll(true), 1200);
+}
+
+async function runFlowAI() {
+  const r = await apiPost('/api/ai_triage');
+  toast(r.already_queued ? 'Перевірка вже у черзі' : 'Перевірку Потоку поставлено в чергу ✓');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function runEnrich() {
+  const r = await apiPost('/api/ai_enrich');
+  toast(r.already_queued ? 'Описи вже у черзі' : 'Дописування повних описів у черзі ✓');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function rewriteJob(id) {
+  await apiPost('/api/ai_rewrite', { id, ws: WS });
+  toast('Переписування листа додано в чергу ✓');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function tailorCV(id) {
+  await apiPost('/api/tailor_cv', { id, ws: WS });
+  toast('✨ Генерацію адаптованого PDF-резюме поставлено в чергу...');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function fillExternalForm(id) {
+  await apiPost('/api/fill_form', { id, ws: WS });
+  toast('⚡ Mac відкриває та заповнює форму (лист також у буфері)...');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function submitJobs(ids) {
+  await apiPost('/api/submit', { ids, ws: WS });
+  ids.forEach(id => SELECTED_IDS.delete(String(id)));
+  updateBatchBar();
+  toast(`Відправку ${ids.length} відгук(ів) додано в чергу ✓`);
+  setTimeout(() => loadAll(true), 800);
+}
+
+function submitSelected() {
+  if (SELECTED_IDS.size) submitJobs(Array.from(SELECTED_IDS));
+}
+
+async function toggleWebPause() {
+  const r = await apiPost('/api/web_pause', {});
+  toast(r.web_paused ? '⏸ AI-паузу увімкнено' : '▶️ AI відновлено');
+  loadAll(true);
+}
+
+async function runGoogleDiscover() {
+  const r = await apiPost('/api/flash_discover');
+  toast(r.already_queued ? 'Google-пошук вже в черзі' : '🌐 Google-пошук через Flash додано в чергу ✓');
+  loadAll(true);
+}
+
+async function runSelfImprove(sendTg = false) {
+  const r = await apiPost('/api/self_improve', { send_telegram: sendTg });
+  toast(r.already_queued ? 'Аудит вже в черзі' : '🧠 Запущено Self-Check + Self-Improve аудит...');
+  loadAll(true);
+}
+
+async function testTelegram() {
+  const r = await apiPost('/api/tg_test');
+  toast(r.ok ? '📲 Тестове повідомлення надіслано ✓' : `Помилка TG: ${r.error || 'не налаштовано'}`);
+}
+
+async function makeBackupNow() {
+  await apiPost('/api/backup');
+  toast('💾 Запит на ZIP-бекап додано в чергу ✓');
+}
+
+async function clearQueueNow() { await apiPost('/api/queue/clear'); toast('Чергу очищено'); loadAll(true); }
+async function clearStaleNow() { await apiPost('/api/queue/clear_stale'); toast('Статус скинуто'); loadAll(true); }
+async function retryHistoryIdx(idx) {
+  const h = ((LAST_STATE && LAST_STATE.history) || [])[idx];
+  if (!h) return;
+  await apiPost('/api/queue/retry', { type: h.type, ws: h.ws || WS, payload: h.payload || {} });
+  toast('↻ Повторний запуск додано в чергу');
+  loadAll(true);
+}
+
+function copyDebugIdx(idx, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const h = ((LAST_STATE && LAST_STATE.history) || [])[idx];
+  if (!h || !h.debug) return;
+  const txt = `${h.label || h.type} (${h.ws || ''}) [${h.finished_at || ''}]\n${h.message || ''}\n\n${h.debug}`;
+  navigator.clipboard.writeText(txt).then(() => toast('Деталі скопійовано ✓')).catch(() => toast('Не вдалося скопіювати'));
+}
+
+function updateTopStatus() {
+  if (!LAST_STATE) return;
+  const mac = LAST_STATE.mac || {};
+  const act = LAST_STATE.active_task;
+  const wp = !!LAST_STATE.web_paused;
+  const flags = LAST_STATE.flags || {};
+
+  const dot = document.getElementById('st_dot');
+  const txt = document.getElementById('st_text');
+  if (act && !act.stale) {
+    dot.className = 'st-dot busy';
+    txt.textContent = act.step || act.label || 'Працює...';
+  } else if (flags.scan_miltech || flags.scan_agro) {
+    dot.className = 'st-dot busy';
+    txt.textContent = 'Хмара сканує джерела...';
+  } else if (!mac.online) {
+    dot.className = 'st-dot off';
+    txt.textContent = 'Mac-кур’єр офлайн';
+  } else {
+    dot.className = 'st-dot';
+    txt.textContent = 'Готово до роботи';
+  }
+
+  const aiLbl = mac.agy_ok ? 'agy' : (mac.flash_ok ? 'API' : '—');
+  const qLen = (LAST_STATE.queue || []).length;
+  const pill = document.getElementById('pill_status');
+  pill.textContent = `${mac.online ? '🟢' : '🟠'} Mac · ${aiLbl}${qLen ? ` · Черга ${qLen}` : ''} · 📋 Статус`;
+
+  const pBtn = document.getElementById('pill_pause');
+  pBtn.style.display = ROLE !== 'guest' ? 'inline-flex' : 'none';
+  pBtn.className = wp ? 'pill warn' : 'pill';
+  pBtn.textContent = wp ? '▶️ Продовжити AI' : '⏸ Стоп AI';
+
+  const logs = LAST_STATE.log || [];
+  document.getElementById('log_strip').textContent = logs.length ? logs[logs.length - 1] : 'Лог порожній';
+
+  // Badge on Self-Improve button if followups exist
+  const rep = LAST_STATE.self_report || {};
+  const fCnt = (rep.followups || []).length;
+  const impBtn = document.getElementById('btn_improve');
+  impBtn.innerHTML = fCnt ? `🧠 Поради <span class="dot-badge">${fCnt}</span>` : '🧠 Поради';
+}
+
+function openQueueModal() { openModal('queue_modal'); renderQueueModal(); }
+
+function renderQueueModal() {
+  const box = document.getElementById('queue_modal_body');
+  if (!box || !LAST_STATE) return;
+  try {
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.toString().length > 0 && box.contains(sel.anchorNode)) return;
+  } catch (e) {}
+
+  const openKeys = new Set();
+  box.querySelectorAll('details[data-dkey]').forEach(el => { if (el.open) openKeys.add(el.getAttribute('data-dkey')); });
+  const prevScroll = box.scrollTop;
+
+  const mac = LAST_STATE.mac || {};
+  const q = LAST_STATE.queue || [];
+  const act = LAST_STATE.active_task || null;
+  const hist = LAST_STATE.history || [];
+  const logs = (LAST_STATE.log || []).slice(-20).reverse();
+  const wp = !!LAST_STATE.web_paused;
+  const isAdmin = ROLE !== 'guest';
+
+  const macTxt = mac.online ? `🟢 Онлайн (${esc(mac.last_seen)})` : `🟠 Офлайн (${esc(mac.last_seen || '—')})`;
+  const jblTxt = LAST_STATE.jooble_ok ? '🟢 Активний' : '🟠 Додай ключ у Render';
+  const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
+  const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
+  const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
+
+  let html = `<div class="status-grid">
+    <div class="stat-tile"><div class="k">Mac-курʼєр v5.0</div><div class="v">${macTxt}</div></div>
+    <div class="stat-tile"><div class="k">AI 2-й етап (без Chrome)</div><div class="v">${agyTxt}</div></div>
+    <div class="stat-tile"><div class="k">Flash API (1 етап)</div><div class="v">${flsTxt}</div></div>
+    <div class="stat-tile"><div class="k">Jooble API (сканер)</div><div class="v">${jblTxt}</div></div>
+    <div class="stat-tile" style="grid-column:1/-1;"><div class="k">Telegram-сповіщення</div><div class="v">${tgTxt}</div></div>
+  </div>`;
+
+  if (isAdmin) {
+    html += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-soft btn-sm" onclick="toggleWebPause()">${wp ? '▶️ Відновити AI' : '⏸ Поставити AI на паузу'}</button>
+      <button class="btn btn-cyan btn-sm" onclick="runGoogleDiscover()">🌐 Google-пошук (${WS.toUpperCase()})</button>
+    </div>`;
+  }
+
+  html += `<div style="background:#1E293B;padding:11px;border-radius:10px;border:1px solid ${act ? '#0284C7' : '#334155'};">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <b style="color:#38BDF8;">Зараз у роботі</b>
+      ${act && act.stale && isAdmin ? `<button class="btn btn-danger btn-sm" onclick="clearStaleNow()">Скинути</button>` : ''}
+    </div>
+    ${act ? `<div style="font-weight:700;">⏳ ${esc(act.label)} (${esc((act.ws || '').toUpperCase())})</div><div style="color:#94A3B8;margin-top:3px;font-size:12px;">${esc(act.step || '')}</div>` : `<div style="color:#94A3B8;font-size:12.5px;">Вільний — чекає команди.</div>`}
+  </div>`;
+
+  html += `<div style="background:#1E293B;padding:11px;border-radius:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <b>Черга очікування (${q.length})</b>
+      ${q.length && isAdmin ? `<button class="btn btn-soft btn-sm" onclick="clearQueueNow()">Очистити</button>` : ''}
+    </div>
+    ${!q.length ? `<div style="color:#94A3B8;font-size:12.5px;">Черга порожня.</div>` : q.map((t, i) => `<div style="padding:5px 0;border-top:1px solid #334155;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;"><span>#${i + 1} ${esc(t.label || t.type)} <b>(${esc((t.ws || '').toUpperCase())})</b></span><span style="color:#94A3B8;">${esc(t.created_at)}</span></div>`).join('')}
+  </div>`;
+
+  html += `<div style="background:#1E293B;padding:11px;border-radius:10px;"><b style="display:block;margin-bottom:6px;">Останні запуски та помилки</b>`;
+  if (!hist.length) {
+    html += `<div style="color:#94A3B8;font-size:12.5px;">Історія поки порожня.</div>`;
+  } else {
+    html += hist.slice(0, 12).map((h, idx) => {
+      const col = h.status === 'ok' ? '#4ADE80' : (h.status === 'paused' ? '#FBBF24' : '#F87171');
+      const icon = h.status === 'ok' ? '✅' : (h.status === 'paused' ? '⏸' : '❌');
+      const retryBtn = (isAdmin && h.status !== 'ok') ? `<button class="btn btn-cyan btn-sm" onclick="retryHistoryIdx(${idx})">↻ Повторити</button>` : '';
+      const dkey = `dbg_${h.id || idx}`;
+      const isOpen = openKeys.has(dkey) ? ' open' : '';
+      const dbg = h.debug ? `<details data-dkey="${esc(dkey)}"${isOpen} style="margin-top:6px;"><summary style="color:#94A3B8;cursor:pointer;font-size:11.5px;display:flex;align-items:center;gap:8px;list-style:none;"><span>▶ Технічні деталі</span><button class="btn btn-soft btn-sm" style="padding:2px 7px;font-size:11px;" onclick="copyDebugIdx(${idx}, event)">📋 Копіювати</button></summary><pre style="white-space:pre-wrap;word-break:break-word;font-size:11px;background:#0F172A;padding:8px;border-radius:6px;margin:4px 0 0;color:#CBD5E1;max-height:170px;overflow:auto;user-select:text;">${esc(h.debug)}</pre></details>` : '';
+      return `<div style="padding:8px 0;border-top:1px solid #334155;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="color:${col};font-weight:700;font-size:12.5px;">${icon} ${esc(h.label || h.type)} (${esc((h.ws || '').toUpperCase())})</span>
+          <span style="color:#94A3B8;font-size:11px;display:inline-flex;align-items:center;gap:6px;">${esc(h.finished_at)} · ${esc(h.duration_s)}с ${retryBtn}</span>
+        </div>
+        <div style="margin-top:3px;color:#E2E8F0;font-size:12.5px;word-break:break-word;">${esc(h.message)}</div>
+        ${dbg}
+      </div>`;
+    }).join('');
+  }
+  html += `</div>`;
+
+  const logOpen = openKeys.has('live_log') ? ' open' : '';
+  html += `<details data-dkey="live_log"${logOpen} style="background:#0B1120;padding:10px 12px;border-radius:10px;border:1px solid #1E293B;">
+    <summary style="cursor:pointer;color:#94A3B8;font-weight:700;font-size:12.5px;">Живий лог (${logs.length})</summary>
+    <div style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.5;color:#CBD5E1;word-break:break-word;user-select:text;">${logs.map(esc).join('<br>')}</div>
+  </details>`;
+
+  if (box.dataset.lastHtml === html) return;
+  box.dataset.lastHtml = html;
+  box.innerHTML = html;
+  box.scrollTop = prevScroll;
+}
+
+function openImproveModal() {
+  openModal('improve_modal');
+  const rep = (LAST_STATE && LAST_STATE.self_report) || {};
+  const box = document.getElementById('improve_modal_body');
+  const isAdmin = ROLE !== 'guest';
+
+  if (!rep.generated_at) {
+    box.innerHTML = `<div class="empty">
+      Щоденний аудит ще не запускався (автоматично щодня о 21:00).<br><br>
+      ${isAdmin ? `<button class="btn btn-primary" onclick="runSelfImprove(false)">🧠 Запустити аудит зараз</button>` : ''}
+    </div>`;
+    return;
+  }
+
+  const health = (rep.health || []).map(h => `<li>${esc(h)}</li>`).join('');
+  const sugg = (rep.suggestions || []).map(s => `<li>${esc(s)}</li>`).join('');
+  const fups = (rep.followups || []).map(f => `<li><b>${esc(f.title)}</b> — ${f.days} дн. (${esc(f.stage)})</li>`).join('');
+
+  box.innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <span style="color:#94A3B8;font-size:12px;">Оновлено: ${esc(rep.generated_at)} · Хибних спрацювань: <b>${rep.false_positives_count || 0}</b></span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${isAdmin ? `<button class="btn btn-primary btn-sm" onclick="runSelfImprove(false)">🔄 Оновити</button>` : ''}
+        ${isAdmin && LAST_STATE.tg_ok ? `<button class="btn btn-soft btn-sm" onclick="runSelfImprove(true)">📨 У Telegram</button>` : ''}
+        <button class="btn btn-cyan btn-sm" onclick="copyImproveReport()">📋 Скопіювати для Gemini</button>
+      </div>
+    </div>
+    <div class="summary-box"><div class="box-lbl">📡 Self-Check — здоров’я джерел і AI</div><ul class="req-list">${health}</ul></div>
+    <div class="summary-box"><div class="box-lbl">🚀 Self-Improve — пропозиції з покращення</div><ul class="req-list">${sugg || '<li>Поки немає пропозицій</li>'}</ul></div>
+    ${fups ? `<div class="summary-box"><div class="box-lbl">⏰ Нагадування написати Follow-up (5+ днів)</div><ul class="req-list">${fups}</ul></div>` : ''}
+  `;
+}
+
+function copyImproveReport() {
+  const txt = ((LAST_STATE && LAST_STATE.self_report) || {}).copy_for_gemini || '';
+  if (!txt) { toast('Звіт порожній'); return; }
+  navigator.clipboard.writeText(txt).then(() => toast('Звіт скопійовано — вставляй у чат Gemini ✓')).catch(() => toast('Помилка копіювання'));
+}
+
+function openSettings() {
+  openModal('settings_modal');
+  const box = document.getElementById('settings_modal_body');
+  const resumes = ((LAST_STATE && LAST_STATE.resumes) || {}).files || ['resume.pdf'];
+  box.innerHTML = `
+    <div class="summary-box">
+      <div class="box-lbl">📲 Telegram-сповіщення</div>
+      <div class="summary-txt">Статус: <b>${LAST_STATE && LAST_STATE.tg_ok ? '🟢 Підключено' : '⚪ Не налаштовано (додай TELEGRAM_BOT_TOKEN та TELEGRAM_CHAT_ID у .env)'}</b></div>
+      <div style="margin-top:8px;"><button class="btn btn-cyan btn-sm" onclick="testTelegram()">📲 Надіслати тест у Telegram</button></div>
+    </div>
+    <div class="summary-box">
+      <div class="box-lbl">📎 Файли резюме (папка ~/Desktop/dou_bot/resumes/)</div>
+      <div class="summary-txt">${resumes.map(esc).join(', ')}</div>
+      <div style="font-size:11.5px;color:#94A3B8;margin-top:4px;">Можеш кидати сюди додаткові PDF — вони самі з’являться у виборі на картках.</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-soft btn-sm" onclick="makeBackupNow()">💾 Зробити ZIP-бекап</button>
+      <a class="btn btn-soft btn-sm" href="/api/download_audit?ws=${encodeURIComponent(WS)}">📥 Скачати аудит (.txt)</a>
+    </div>
+  `;
+}
+
+function openRejected() {
+  openModal('rejected_modal');
+  const rej = JOBS.filter(j => j.status === 'rejected');
+  const box = document.getElementById('rejected_modal_body');
+  if (!rej.length) { box.innerHTML = '<div class="empty">Відхилених поки немає.</div>'; return; }
+  box.innerHTML = rej.slice(0, 60).map(j => `
+    <div style="background:#1E293B;padding:10px;border-radius:10px;display:flex;flex-direction:column;gap:5px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <a href="${esc(j.real_url || j.url)}" target="_blank" style="font-weight:700;word-break:break-word;">${esc(j.title)}</a>
+        <span style="font-size:11px;color:#94A3B8;white-space:nowrap;">${esc(j.ai_score || '—')}</span>
+      </div>
+      <div style="font-size:12px;color:#CBD5E1;">${esc(j.ai_summary || '')}</div>
+      ${ROLE !== 'guest' ? `<div><button class="btn btn-soft btn-sm" onclick="updateJob('${esc(j.id)}',{status:'${j.source_type === 'DOU' ? 'ready_to_send' : 'external_pending'}'});openRejected();">↩ Повернути у Відібрані</button></div>` : ''}
+    </div>
+  `).join('');
+}
+
+function openTinder() {
+  const { selected, flow } = splitBuckets();
+  T_DECK = selected.length ? [...selected] : [...flow];
+  T_UNDO = [];
+  openModal('tinder_modal');
+  renderTinder();
+}
+
+function renderTinder() {
+  const box = document.getElementById('tinder_body');
+  document.getElementById('tinder_title').textContent = `🃏 Швидкий відбір (залишилось: ${T_DECK.length})`;
+  if (!T_DECK.length) {
+    box.innerHTML = '<div class="empty">Усі картки переглянуто! 🎉</div>';
+    return;
+  }
+  const j = T_DECK[0];
+  box.innerHTML = `
+    <div class="tinder-card">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+        <b style="font-size:15px;word-break:break-word;">${esc(j.title)}</b>
+        ${j.ai_score ? `<span class="score-badge hi">${esc(j.ai_score)}</span>` : ''}
+      </div>
+      <div class="tags" style="margin-top:8px;">
+        <span class="tag">${esc(j.source)}</span>
+        ${j.work_format ? `<span class="tag purple">${esc(j.work_format)}</span>` : ''}
+      </div>
+      <p style="margin:10px 0;font-size:13px;color:#E2E8F0;">${esc(j.ai_summary || j.desc || 'Без опису')}</p>
+      ${j.ai_tips ? `<div class="tips-txt">💡 ${esc(j.ai_tips)}</div>` : ''}
+      <div class="tinder-actions">
+        <button class="btn btn-danger" onclick="tinderAct('reject')">✕ Ні</button>
+        <button class="btn btn-soft" onclick="tinderAct('skip')">⏭ Далі</button>
+        <button class="btn btn-green" onclick="tinderAct('keep')">✓ Залишити</button>
+      </div>
+      ${T_UNDO.length ? `<div style="margin-top:8px;text-align:center;"><button class="btn btn-soft btn-sm" onclick="tinderUndo()">↩ Назад</button></div>` : ''}
+    </div>
+  `;
+}
+
+async function tinderAct(action) {
+  const j = T_DECK.shift();
+  if (!j) return;
+  T_UNDO.push({ job: j, prevStatus: j.status });
+  if (action === 'reject') await updateJob(j.id, { status: 'rejected' }, true);
+  else if (action === 'keep' && j.status === 'new_triage') {
+    await updateJob(j.id, { status: j.source_type === 'DOU' ? 'ready_to_send' : 'external_pending' }, true);
+  }
+  renderTinder();
+  renderCards();
+}
+
+async function tinderUndo() {
+  const last = T_UNDO.pop();
+  if (!last) return;
+  await updateJob(last.job.id, { status: last.prevStatus }, true);
+  T_DECK.unshift(last.job);
+  renderTinder();
+  renderCards();
+}
+
+async function loadAll(forceRender = false) {
+  try {
+    const r = await fetch(`/api/state?ws=${encodeURIComponent(WS)}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const data = await r.json();
+    LAST_STATE = data;
+    ROLE = data.role || 'admin';
+    document.getElementById('admin_toolbar').style.display = ROLE === 'guest' ? 'none' : 'flex';
+    const prevSig = JSON.stringify(JOBS);
+    JOBS = data.jobs || [];
+    updateTopStatus();
+    if (forceRender || prevSig !== JSON.stringify(JOBS)) {
+      renderCards();
+    }
+    if (document.getElementById('queue_modal').classList.contains('open')) {
+      renderQueueModal();
+    }
+  } catch (e) {}
+}
+
+document.getElementById('ws_miltech').classList.toggle('active', WS === 'miltech');
+document.getElementById('ws_agro').classList.toggle('active', WS === 'agro');
+loadAll(true);
+setInterval(() => loadAll(false), 4500);
+</script>
+</body>
+</html>

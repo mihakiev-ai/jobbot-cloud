@@ -1,4 +1,4 @@
-import json, os, re, urllib.parse
+import os, re, urllib.parse
 from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
@@ -17,14 +17,14 @@ COMMON_STOP = (
     "офіс-менеджер", "office manager", "помічник", "асистент", "assistant",
     "секретар", "стажер", "intern", "junior", "касир", "продавець",
     "мерчендайзер", "торговий представник", "кол-центр", "call-center",
-    "телемаркет", "холодн", "outbound"
+    "телемаркет", "холодн", "outbound", "фізичної безпеки", "охоронець"
 )
 
 AGRO_STOP = (
     "вантажник", "водій", "тракторист", "комбайнер", "механізатор",
     "слюсар", "електрик", "зварювальник", "токар", "фрезерувальник",
     "маляр", "тесляр", "будівельник", "різноробоч", "комірник", "кладовщик",
-    "фасувальник", "пакувальник", "охоронець", "сторож", "кухар", "пекар",
+    "фасувальник", "пакувальник", "сторож", "кухар", "пекар",
     "прибиральн", "двірник", "мийник", "санітар", "ветлікар", "ветеринар",
     "зоотехнік", "тваринник", "пташниц", "свинар", "дояр", "агроном",
     "лаборант", "диспетчер", "експедитор", "оператор лінії", "оператор котельн",
@@ -57,8 +57,17 @@ OTHER_CITIES = (
 )
 OK_LOCATIONS = ("київ", "kyiv", "вишневе", "бровари", "бориспіль", "ірпінь", "буча", "віддалено", "remote", "україна")
 
+FORM_HOSTS = (
+    "tally.so", "docs.google.com/forms", "forms.gle", "typeform.com",
+    "jobs.lever.co", "boards.greenhouse.io", "jobs.ashbyhq.com",
+    "apply.workable.com", "smartrecruiters.com", "bamboohr.com",
+    "hurma.work", "peopleforce.io", "cleverstaff.net", "airtable.com/app",
+)
+
+
 def get_jooble_key():
     return (os.environ.get("JOOBLE_API_KEY") or "").strip().strip('"').strip("'")
+
 
 def load_seen():
     try:
@@ -66,17 +75,21 @@ def load_seen():
     except Exception:
         return set()
 
+
 def save_seen(seen_set):
     storage.set_json("seen", sorted(seen_set))
 
+
 def norm_url(u):
     return (u or "").split("?")[0].split("#")[0].rstrip("/").lower()
+
 
 def norm_title_key(title):
     t = re.sub(r"[^a-zа-яіїєґ0-9]+", " ", (title or "").lower()).strip()
     t = re.sub(r"\b(київ|kyiv|україна|віддалено|remote|в|у|на|dou)\b", "", t)
     t = re.sub(r"\s+", " ", t).strip()
     return t[:75]
+
 
 def strip_html(raw):
     if not raw:
@@ -87,6 +100,7 @@ def strip_html(raw):
         except Exception:
             pass
     return re.sub(r"\s+", " ", raw).strip()
+
 
 def extract_job_id(nu, workspace, fallback_idx=0, ext_id=None):
     if ext_id:
@@ -100,6 +114,7 @@ def extract_job_id(nu, workspace, fallback_idx=0, ext_id=None):
     if ms:
         return ms[-1]
     return f"{workspace[:3]}_{int(datetime.now().timestamp())}_{fallback_idx}"
+
 
 def is_noise(title, workspace="miltech"):
     t = (title or "").lower().strip()
@@ -116,13 +131,128 @@ def is_noise(title, workspace="miltech"):
             return True
     return False
 
+
 def fetch_soup(url, timeout=12):
     r = requests.get(url, headers=HEADERS, timeout=timeout)
     r.raise_for_status()
     return BeautifulSoup(r.text, "html.parser")
 
+
+def _extract_main_text(soup):
+    for tag in soup.select("script, style, noscript, header, footer, nav, svg, iframe"):
+        tag.decompose()
+    selectors = (
+        "div.b-vacancy", "div.l-vacancy", "div.vacancy-section",
+        "div#job-description", "div.job-description", "article",
+        "div.tgme_widget_message_text", "main", "body",
+    )
+    for sel in selectors:
+        el = soup.select_one(sel)
+        if el:
+            txt = el.get_text("\n", strip=True)
+            txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+            if len(txt) >= 180:
+                return txt[:4500]
+    return ""
+
+
+def _find_apply_link(soup, base_url):
+    best_form = ""
+    for a in soup.select("a[href]"):
+        href = (a.get("href") or "").strip()
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            continue
+        full = urllib.parse.urljoin(base_url, href)
+        low = full.lower()
+        txt = a.get_text(" ", strip=True).lower()
+        if any(fh in low for fh in FORM_HOSTS):
+            return full
+        if any(k in txt for k in ("відгукнутись", "податись", "подати заявку", "заповнити форму", "apply now", "apply for")):
+            if "jooble.org/away" in low or not best_form:
+                best_form = full
+    return best_form
+
+
+def enrich_job_page(url, timeout=12):
+    """
+    Follows redirects (including Jooble JDP -> real source / form), extracts full text,
+    detects if the true source is DOU, and extracts direct apply/form URL + metadata.
+    """
+    out = {
+        "real_url": url,
+        "apply_url": "",
+        "full_desc": "",
+        "is_dou": False,
+        "dou_id": "",
+        "work_format": "",
+        "has_booking": False,
+    }
+    if not url or not url.startswith("http"):
+        return out
+    try:
+        r = requests.get(url, headers=HEADERS, allow_redirects=True, timeout=timeout)
+        final_u = r.url or url
+        out["real_url"] = final_u
+        soup = BeautifulSoup(r.text, "html.parser")
+
+        # If still on Jooble JDP page, look for outbound redirect link to original job board / form
+        if "jooble.org" in final_u.lower():
+            outbound = ""
+            for a in soup.select("a[href]"):
+                href = (a.get("href") or "").strip()
+                low = href.lower()
+                txt = a.get_text(" ", strip=True).lower()
+                if any(fh in low for fh in FORM_HOSTS):
+                    outbound = href
+                    break
+                if any(m in low for m in ("/away", "dou.ua/jobs", "work.ua/jobs", "robota.ua/company", "djinni.co/jobs", "thelobbyx.com")):
+                    outbound = urllib.parse.urljoin(final_u, href)
+                    break
+                if any(k in txt for k in ("відгукнутись", "перейти на сайт", "apply", "подати")):
+                    outbound = urllib.parse.urljoin(final_u, href)
+            if outbound:
+                try:
+                    r2 = requests.get(outbound, headers=HEADERS, allow_redirects=True, timeout=timeout)
+                    if r2.status_code == 200 and r2.url and "jooble.org" not in r2.url.lower():
+                        final_u = r2.url
+                        out["real_url"] = final_u
+                        soup = BeautifulSoup(r2.text, "html.parser")
+                except Exception:
+                    if "jooble.org" not in outbound.lower():
+                        out["apply_url"] = outbound
+
+        low_final = final_u.lower()
+        if "dou.ua/jobs/" in low_final and "/vacancies/" in low_final:
+            out["is_dou"] = True
+            m = re.search(r"/vacancies/(\d+)", low_final)
+            if m:
+                out["dou_id"] = m.group(1)
+
+        if any(fh in low_final for fh in FORM_HOSTS):
+            out["apply_url"] = final_u
+        else:
+            found_apply = _find_apply_link(soup, final_u)
+            if found_apply:
+                out["apply_url"] = found_apply
+
+        txt = _extract_main_text(soup)
+        out["full_desc"] = txt
+
+        low_txt = txt.lower()
+        if any(k in low_txt for k in ("бронювання", "критично важливе підприємство", "критичність")):
+            out["has_booking"] = True
+        if any(k in low_txt for k in ("віддалено", "remote", "ремоут")):
+            out["work_format"] = "Remote / Гібрид" if any(k in low_txt for k in ("гібрид", "hybrid", "офіс")) else "Remote"
+        elif any(k in low_txt for k in ("гібрид", "hybrid")):
+            out["work_format"] = "Гібрид"
+        elif any(k in low_txt for k in ("офіс", "onsite", "on-site")):
+            out["work_format"] = "Офіс"
+    except Exception:
+        pass
+    return out
+
+
 def scan_jooble(workspace="agro"):
-    """Official Jooble UA REST API (100 req/day limit — uses only 2-4 queries per scan)."""
     key = get_jooble_key()
     if not key:
         return []
@@ -151,8 +281,7 @@ def scan_jooble(workspace="agro"):
             )
             if r.status_code != 200:
                 continue
-            data = r.json()
-            for j in data.get("jobs") or []:
+            for j in r.json().get("jobs") or []:
                 link = (j.get("link") or "").strip()
                 if not link or link.lower() in seen_u:
                     continue
@@ -178,19 +307,16 @@ def scan_jooble(workspace="agro"):
                     "source_type": "EXTERNAL",
                     "title": full_title[:150],
                     "url": link,
-                    "desc": desc[:800],
+                    "desc": desc[:1000],
                     "ext_id": jid,
                 })
         except Exception:
             continue
     return items
 
+
 def scan_telegram_miltech():
-    """Reads recent public posts from @miltech_jobs_ua and @lobbyx (MilTech-filtered) without any API keys."""
-    channels = [
-        ("miltech_jobs_ua", False),
-        ("lobbyx", True),
-    ]
+    channels = [("miltech_jobs_ua", False), ("lobbyx", True)]
     items, seen_u = [], set()
     for ch, require_miltech_kw in channels:
         try:
@@ -204,7 +330,7 @@ def scan_telegram_miltech():
                 href = (a_date.get("href") or "").strip()
                 if not href or href.lower() in seen_u:
                     continue
-                # Preserve line breaks to extract first meaningful headline
+                apply_link = _find_apply_link(txt_el, href)
                 for br in txt_el.select("br"):
                     br.replace_with("\n")
                 raw_text = txt_el.get_text("\n", strip=True)
@@ -230,12 +356,15 @@ def scan_telegram_miltech():
                     "source_type": "EXTERNAL",
                     "title": full_title,
                     "url": href,
-                    "desc": re.sub(r"\s+", " ", raw_text)[:900],
+                    "apply_url": apply_link,
+                    "desc": re.sub(r"\s+", " ", raw_text)[:1200],
+                    "full_desc": raw_text[:4000],
                     "ext_id": ext_id,
                 })
         except Exception:
             continue
     return items
+
 
 def scan_dou_deftech():
     items = []
@@ -250,6 +379,7 @@ def scan_dou_deftech():
         items.append({"source": "DOU DefTech", "source_type": "DOU", "title": full, "url": a["href"], "desc": desc.get_text(" ", strip=True) if desc else ""})
     return items
 
+
 def scan_lobbyx():
     items = []
     for a in fetch_soup("https://thelobbyx.com/vacancies/?sphere=miltech").select("a[href*='/tor/'], a[href*='/vacancies/']"):
@@ -258,6 +388,7 @@ def scan_lobbyx():
             continue
         items.append({"source": "Lobby X", "source_type": "EXTERNAL", "title": title, "url": urllib.parse.urljoin("https://thelobbyx.com", href), "desc": ""})
     return items
+
 
 def scan_djinni_miltech():
     items, seen_u = [], set()
@@ -275,6 +406,7 @@ def scan_djinni_miltech():
         except Exception:
             continue
     return items
+
 
 def scan_work_ua(queries, label="Work.ua"):
     items, seen_u = [], set()
@@ -300,6 +432,7 @@ def scan_work_ua(queries, label="Work.ua"):
         except Exception:
             continue
     return items
+
 
 def scan_robota_ua_agro():
     items, seen_u = [], set()
@@ -329,6 +462,7 @@ def scan_robota_ua_agro():
             continue
     return items
 
+
 def scan_agrorobota():
     items = []
     for url in ("https://agrorobota.com.ua/vacancies?region=kyiv", "https://agrorobota.com.ua/vacancies"):
@@ -346,12 +480,15 @@ def scan_agrorobota():
             continue
     return items
 
+
 def add_external_items(workspace, raw_items):
     jobs = storage.get_json(f"jobs:{workspace}", [])
     seen = load_seen()
     title_keys = set()
     for j in jobs:
         seen.add(norm_url(j.get("url", "")))
+        if j.get("real_url"):
+            seen.add(norm_url(j.get("real_url", "")))
         tk = norm_title_key(j.get("title", ""))
         if len(tk) >= 12:
             title_keys.add(tk)
@@ -375,16 +512,20 @@ def add_external_items(workspace, raw_items):
         jobs.insert(0, {
             "id": str(jid), "workspace": workspace, "source": item.get("source", "Google + Flash"),
             "source_type": item.get("source_type", "EXTERNAL"), "title": title,
-            "url": item.get("url", ""), "status": "new_triage", "has_file": False, "verified": False,
-            "found_at": now_str, "ai_score": "", "ai_summary": "", "ai_tips": "", "cv_tweak": False,
-            "cv_note": "", "question_for_user": "", "user_answer": "", "letter": "",
-            "desc": (item.get("desc", "") or "")[:1000],
+            "url": item.get("url", ""), "real_url": item.get("real_url", ""),
+            "apply_url": item.get("apply_url", ""),
+            "status": "new_triage", "has_file": False, "verified": False,
+            "found_at": now_str, "ai_score": "", "ai_summary": "", "ai_requirements": [],
+            "ai_tips": "", "cv_tweak": False, "cv_note": "", "question_for_user": "",
+            "user_answer": "", "letter": "", "desc": (item.get("desc", "") or "")[:1200],
+            "full_desc": (item.get("full_desc", "") or "")[:4500],
         })
         added += 1
     if added:
         storage.set_json(f"jobs:{workspace}", jobs)
     save_seen(seen)
     return added
+
 
 def run_scan(workspace="miltech"):
     if workspace == "miltech":

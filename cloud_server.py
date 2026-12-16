@@ -2,12 +2,10 @@ import base64, json, os, threading, time
 from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-from zoneinfo import ZoneInfo
-import scanner, storage
+import config, notifier, scanner, storage
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-UI_HTML = os.path.join(BASE_DIR, "ui_v3.html")
-KYIV_TZ = ZoneInfo("Europe/Kyiv")
+UI_HTML = os.path.join(BASE_DIR, "ui_v5.html")
 
 DEFAULT_QUOTA = {
     "max_usage_pct": 60, "window_hours": 5, "window_capacity_est": 20,
@@ -15,26 +13,15 @@ DEFAULT_QUOTA = {
     "last_auto_scan_date": "", "last_scan_report": {}, "resume_workspaces": [],
 }
 
-TASK_LABELS = {
-    "ai_triage": "Перевірка Потоку (Flash → 4 Hydrogen)",
-    "ai_enrich": "Дописування описів (4 Hydrogen)",
-    "ai_rewrite": "Переписування листа (4 Hydrogen)",
-    "flash_discover": "Google-пошук вакансій (Flash)",
-    "submit": "Відправка відгуків (DOU)",
-    "backup": "Резервна копія",
-}
-
 LOCK = threading.Lock()
 STATE_FLAGS = {"scan_miltech": False, "scan_agro": False, "ai_running": False, "send_running": False}
 
-def now_kyiv():
-    return datetime.now(KYIV_TZ).replace(tzinfo=None)
 
 def get_quota_status():
     q = storage.get_json("quota", DEFAULT_QUOTA.copy())
     for k, v in DEFAULT_QUOTA.items():
         q.setdefault(k, v)
-    now = now_kyiv()
+    now = storage.now_kyiv()
     win_h = int(q.get("window_hours", 5))
     cutoff = now - timedelta(hours=win_h)
     valid_ts = []
@@ -65,13 +52,15 @@ def get_quota_status():
     })
     return q
 
+
 def enqueue_unique(task_type, ws="miltech", payload=None):
     q = storage.get_queue()
-    if task_type in ("ai_triage", "ai_enrich", "flash_discover", "backup"):
+    if task_type in ("ai_triage", "ai_enrich", "flash_discover", "self_improve", "backup"):
         if any(t.get("type") == task_type and t.get("ws") == ws for t in q):
             return False
-    storage.push_task(task_type, ws, payload or {}, label=TASK_LABELS.get(task_type, task_type))
+    storage.push_task(task_type, ws, payload or {}, label=config.TASK_LABELS.get(task_type, task_type))
     return True
+
 
 def apply_ai_items(ws, items):
     by_id = {str(x["id"]): x for x in items if isinstance(x, dict) and "id" in x}
@@ -85,17 +74,19 @@ def apply_ai_items(ws, items):
                 j["status"] = "rejected"
             elif p.get("relevant") is True and j.get("status") in ("new_triage", "rejected", "needs_review"):
                 j["status"] = "ready_to_send" if j.get("source_type") == "DOU" else "external_pending"
-            for k in ("ai_score", "ai_summary", "ai_tips", "cv_note", "letter"):
+            for k in ("ai_score", "ai_summary", "ai_tips", "cv_note", "letter", "ai_requirements"):
                 if p.get(k):
                     j[k] = p[k]
             if "cv_tweak" in p:
                 j["cv_tweak"] = bool(p["cv_tweak"])
         storage.set_json(f"jobs:{ws}", jobs)
 
+
 def trigger_scan_bg(ws, auto_ai=True):
     key = f"scan_{ws}"
     if STATE_FLAGS.get(key):
         return
+
     def _w():
         STATE_FLAGS[key] = True
         try:
@@ -109,17 +100,19 @@ def trigger_scan_bg(ws, auto_ai=True):
             storage.append_log(f"📥 [{ws.upper()}] Знайдено {rep['scanned_raw']} ({src_info}) → нових у Потік: {rep['added']}")
             if auto_ai and rep["added"] > 0:
                 if enqueue_unique("ai_triage", ws):
-                    storage.append_log(f"⏳ [{ws.upper()}] Оцінку Потоку (Flash → 4 Hydrogen) поставлено в чергу.")
+                    storage.append_log(f"⏳ [{ws.upper()}] Оцінку Потоку (Flash → Повні описи → AI) поставлено в чергу.")
         except Exception as e:
             storage.append_log(f"❌ Помилка сканера: {e}")
         finally:
             STATE_FLAGS[key] = False
+
     threading.Thread(target=_w, daemon=True).start()
+
 
 def daily_loop():
     while True:
         try:
-            now = now_kyiv()
+            now = storage.now_kyiv()
             today = now.strftime("%Y-%m-%d")
             q = get_quota_status()
             if now.hour == int(q.get("auto_scan_hour", 8)) and now.minute < 5 and q.get("last_auto_scan_date") != today:
@@ -131,9 +124,11 @@ def daily_loop():
             pass
         time.sleep(45)
 
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
     def _send(self, code, ctype, data, extra_headers=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -141,6 +136,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+
     def _auth(self, require_admin=False):
         au = os.environ.get("ADMIN_USER", "miha")
         ap = os.environ.get("ADMIN_PASS", "")
@@ -170,17 +166,19 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, "application/json; charset=utf-8", '{"ok":false,"error":"Режим перегляду"}')
             return None
         return role
+
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/health":
-            self._send(200, "text/plain", "ok")
+            self._send(200, "text/plain", f"ok v{config.APP_VERSION}")
             return
         role = self._auth(require_admin=False)
         if not role:
             return
         ws = parse_qs(parsed.query).get("ws", ["miltech"])[0]
         if parsed.path == "/":
-            self._send(200, "text/html; charset=utf-8", open(UI_HTML, "r", encoding="utf-8").read())
+            ui_path = UI_HTML if os.path.exists(UI_HTML) else os.path.join(BASE_DIR, "ui_v3.html")
+            self._send(200, "text/html; charset=utf-8", open(ui_path, "r", encoding="utf-8").read())
         elif parsed.path == "/api/state":
             mac = storage.get_mac_status()
             q_list = storage.get_queue()
@@ -189,11 +187,13 @@ class Handler(BaseHTTPRequestHandler):
             mac["queue_len"] = len(q_list)
             flags = dict(STATE_FLAGS)
             if active and not active.get("stale"):
-                if active.get("type") == "submit":
+                t = str(active.get("type", ""))
+                if t in ("submit", "fill_form"):
                     flags["send_running"] = True
-                elif str(active.get("type", "")).startswith(("ai_", "flash_")):
+                elif t.startswith(("ai_", "flash_", "tailor_", "self_")):
                     flags["ai_running"] = True
             res = {
+                "version": config.APP_VERSION,
                 "jobs": storage.get_json(f"jobs:{ws}", []),
                 "quota": get_quota_status(),
                 "flags": flags,
@@ -202,63 +202,88 @@ class Handler(BaseHTTPRequestHandler):
                 "role": role,
                 "mac": mac,
                 "jooble_ok": bool(scanner.get_jooble_key()),
+                "tg_ok": bool(notifier.is_configured() or mac.get("tg_ok")),
                 "web_paused": wp["paused"],
                 "web_paused_at": wp["at"],
                 "queue": q_list,
                 "active_task": active,
                 "history": storage.get_history(),
+                "self_report": storage.get_self_report(),
+                "resumes": storage.get_resumes_meta(),
+                "hr_stages": config.HR_STAGES,
             }
             self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
         elif parsed.path == "/api/download_audit":
             jobs = storage.get_json(f"jobs:{ws}", [])
             out = [
-                {"id": j.get("id"), "status": j.get("status"), "source": j.get("source"), "title": j.get("title"),
-                 "score": j.get("ai_score"), "summary": j.get("ai_summary"), "cv_tweak": j.get("cv_tweak", False),
-                 "desc": (j.get("desc") or "")[:350]}
+                {
+                    "id": j.get("id"), "status": j.get("status"), "source": j.get("source"),
+                    "title": j.get("title"), "score": j.get("ai_score"), "summary": j.get("ai_summary"),
+                    "cv_tweak": j.get("cv_tweak", False), "desc": (j.get("full_desc") or j.get("desc") or "")[:400],
+                }
                 for j in jobs if j.get("status") not in ("sent", "already_applied")
             ]
             self._send(
                 200, "text/plain; charset=utf-8",
                 json.dumps(out, ensure_ascii=False, indent=2),
-                {"Content-Disposition": f'attachment; filename="{ws}_audit.txt"'}
+                {"Content-Disposition": f'attachment; filename="{ws}_audit.txt"'},
             )
         else:
             self._send(404, "text/plain", "Not found")
+
     def do_POST(self):
         if not self._auth(require_admin=True):
             return
         parsed = urlparse(self.path)
         ws = parse_qs(parsed.query).get("ws", ["miltech"])[0]
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8") or "{}")
+        raw_len = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(raw_len).decode("utf-8") or "{}") if raw_len else {}
         resp = {"ok": True}
+
         if parsed.path == "/api/scan":
             trigger_scan_bg(ws, auto_ai=True)
         elif parsed.path == "/api/web_pause":
             paused = bool(body.get("paused", not storage.is_web_paused()))
             st = storage.set_web_paused(paused)
-            if paused:
-                storage.append_log("⏸ Веб-Gemini поставлено на паузу вручну (Flash API працює далі).")
-            else:
-                storage.append_log("▶️ Веб-Gemini відновлено — бот може продовжувати аналіз.")
+            storage.append_log("⏸ AI-паузу увімкнено вручну." if paused else "▶️ AI-паузу знято — бот продовжує.")
             resp = {"ok": True, "web_paused": st["paused"], "at": st["at"]}
         elif parsed.path == "/api/flash_discover":
             if enqueue_unique("flash_discover", ws):
-                storage.append_log(f"🌐 [{ws.upper()}] Google-пошук через Flash додано в чергу для Mac.")
+                storage.append_log(f"🌐 [{ws.upper()}] Google-пошук через Flash додано в чергу.")
             else:
                 resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_triage":
             if enqueue_unique("ai_triage", ws):
-                storage.append_log(f"⏳ [{ws.upper()}] Перевірку Потоку (Flash → 4 Hydrogen) додано в чергу.")
+                storage.append_log(f"⏳ [{ws.upper()}] Перевірку Потоку додано в чергу.")
             else:
                 resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_enrich":
             if enqueue_unique("ai_enrich", ws):
-                storage.append_log(f"⏳ [{ws.upper()}] Дописування описів додано в чергу для Mac.")
+                storage.append_log(f"⏳ [{ws.upper()}] Дописування повних описів додано в чергу.")
             else:
                 resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_rewrite":
-            storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")}, label=TASK_LABELS["ai_rewrite"])
-            storage.append_log("⏳ Переписування листа додано в чергу для Mac.")
+            storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["ai_rewrite"])
+            storage.append_log("⏳ Переписування листа додано в чергу.")
+        elif parsed.path == "/api/tailor_cv":
+            storage.push_task("tailor_cv", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["tailor_cv"])
+            storage.append_log("✨ Генерацію адаптованого PDF-резюме додано в чергу для Mac.")
+        elif parsed.path == "/api/fill_form":
+            storage.push_task("fill_form", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["fill_form"])
+            storage.append_log("⚡ Автозаповнення зовнішньої форми додано в чергу для Mac.")
+        elif parsed.path == "/api/self_improve":
+            if enqueue_unique("self_improve", ws, {"send_telegram": bool(body.get("send_telegram", False))}):
+                storage.append_log("🧠 Аудит Self-Check + Self-Improve додано в чергу.")
+            else:
+                resp = {"ok": True, "already_queued": True}
+        elif parsed.path == "/api/tg_test":
+            if notifier.is_configured():
+                r = notifier.send_test_ping()
+                resp = r
+            else:
+                storage.push_task("tg_test", ws, {}, label=config.TASK_LABELS["tg_test"])
+                storage.append_log("📨 Запит на тестове Telegram-сповіщення передано на Mac.")
+                resp = {"ok": True, "queued": True}
         elif parsed.path == "/api/submit":
             ids = body.get("ids", [])
             if ids:
@@ -266,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
                 storage.append_log(f"⏳ У чергу для Mac додано відправку {len(ids)} відгук(ів).")
         elif parsed.path == "/api/backup":
             enqueue_unique("backup", ws)
-            storage.append_log("⏳ Запит на резервну копію додано в чергу для Mac.")
+            storage.append_log("⏳ Запит на резервну копію додано в чергу.")
             resp = {"ok": True, "queued": True}
         elif parsed.path == "/api/queue/clear":
             storage.clear_queue()
@@ -279,12 +304,10 @@ class Handler(BaseHTTPRequestHandler):
             tws = body.get("ws", ws)
             tpay = body.get("payload") or {}
             if ttype:
-                storage.push_task(ttype, tws, tpay, label=f"Повтор: {TASK_LABELS.get(ttype, ttype)}")
-                storage.append_log(f"↻ [{tws.upper()}] Повторний запуск: {TASK_LABELS.get(ttype, ttype)}")
+                storage.push_task(ttype, tws, tpay, label=f"Повтор: {config.TASK_LABELS.get(ttype, ttype)}")
+                storage.append_log(f"↻ [{tws.upper()}] Повторний запуск: {config.TASK_LABELS.get(ttype, ttype)}")
         elif parsed.path == "/api/export_audit":
             resp = {"ok": True, "download_url": f"/api/download_audit?ws={ws}"}
-        elif parsed.path == "/api/export_ai_pack":
-            resp = {"ok": True, "cloud_note": "Пакет коду збирається локально на Mac."}
         elif parsed.path == "/api/quota":
             with LOCK:
                 q = get_quota_status()
@@ -297,20 +320,23 @@ class Handler(BaseHTTPRequestHandler):
                 jobs = storage.get_json(f"jobs:{w}", [])
                 for j in jobs:
                     if str(j["id"]) == str(body.get("id")):
-                        for k in ("status", "letter", "user_answer", "hr_stage"):
+                        for k in ("status", "letter", "user_answer", "hr_stage", "selected_resume", "notes"):
                             if k in body:
                                 j[k] = body[k]
                         if body.get("status") == "sent":
-                            j["applied_at"] = now_kyiv().strftime("%Y-%m-%d %H:%M")
+                            j["applied_at"] = j.get("applied_at") or storage.now_ymd_hm()
+                            j["hr_stage"] = j.get("hr_stage") or "Подано"
                 storage.set_json(f"jobs:{w}", jobs)
         elif parsed.path == "/api/import_ai":
             apply_ai_items(body.get("ws", "miltech"), body.get("items", []))
         elif parsed.path == "/api/focus":
             resp = {"ok": True, "open_url": body.get("url", "")}
+
         self._send(200, "application/json; charset=utf-8", json.dumps(resp, ensure_ascii=False))
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8765"))
     threading.Thread(target=daily_loop, daemon=True).start()
-    print(f"☁️ JobBot Cloud v4.2 запущено на порті {port}", flush=True)
+    print(f"☁️ JobBot Cloud v{config.APP_VERSION} запущено на порті {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
