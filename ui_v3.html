@@ -1023,9 +1023,34 @@ async function retryHistoryIdx(idx) {
   loadAll();
 }
 
+function copyDebugIdx(idx, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const hist = (LAST_STATE && LAST_STATE.history) || [];
+  const h = hist[idx];
+  if (!h || !h.debug) return;
+  const txt = `${h.label || h.type} (${h.ws || ''}) [${h.finished_at || ''}]\n${h.message || ''}\n\n${h.debug}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast('Деталі скопійовано ✓')).catch(() => toast('Не вдалося скопіювати'));
+  }
+}
+
 function renderQueueModal() {
   const box = document.getElementById('queue_modal_body');
   if (!box || !LAST_STATE) return;
+
+  // Do not interrupt active text selection inside the modal
+  try {
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.toString().length > 0 && box.contains(sel.anchorNode)) return;
+  } catch (e) {}
+
+  // Remember currently open <details> and scroll position
+  const openKeys = new Set();
+  box.querySelectorAll('details[data-dkey]').forEach(el => {
+    if (el.open) openKeys.add(el.getAttribute('data-dkey'));
+  });
+  const prevScroll = box.scrollTop;
+
   const mac = LAST_STATE.mac || {};
   const q = LAST_STATE.queue || [];
   const act = LAST_STATE.active_task || null;
@@ -1091,7 +1116,9 @@ function renderQueueModal() {
       const col = h.status === 'ok' ? '#4ADE80' : (h.status === 'paused' ? '#FBBF24' : '#F87171');
       const icon = h.status === 'ok' ? '✅' : (h.status === 'paused' ? '⏸' : '❌');
       const retryBtn = (isAdmin && h.status !== 'ok') ? `<button onclick="retryHistoryIdx(${idx})" style="background:#0EA5E9;color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer;margin-left:8px;">↻ Повторити</button>` : '';
-      const dbg = h.debug ? `<details style="margin-top:4px;"><summary style="color:#94A3B8;cursor:pointer;font-size:11px;">Технічні деталі</summary><pre style="white-space:pre-wrap;font-size:11px;background:#0F172A;padding:8px;border-radius:6px;margin:4px 0 0;color:#CBD5E1;max-height:140px;overflow:auto;">${escQ(h.debug)}</pre></details>` : '';
+      const dkey = `dbg_${h.id || idx}`;
+      const isOpen = openKeys.has(dkey) ? ' open' : '';
+      const dbg = h.debug ? `<details data-dkey="${escQ(dkey)}"${isOpen} style="margin-top:6px;"><summary style="color:#94A3B8;cursor:pointer;font-size:11px;display:flex;align-items:center;gap:8px;list-style:none;"><span>▶ Технічні деталі</span><button onclick="copyDebugIdx(${idx}, event)" style="background:#334155;color:#E2E8F0;border:none;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;">📋 Копіювати</button></summary><pre style="white-space:pre-wrap;font-size:11px;background:#0F172A;padding:8px;border-radius:6px;margin:4px 0 0;color:#CBD5E1;max-height:180px;overflow:auto;user-select:text;">${escQ(h.debug)}</pre></details>` : '';
       return `<div style="padding:8px 0;border-top:1px solid #334155;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <span style="color:${col};font-weight:600;">${icon} ${escQ(h.label || h.type)} (${escQ((h.ws||'').toUpperCase())})</span>
@@ -1104,12 +1131,16 @@ function renderQueueModal() {
   }
   html += `</div>`;
 
-  html += `<details style="background:#0B1120;padding:10px 12px;border-radius:10px;border:1px solid #1E293B;">
+  const logOpen = openKeys.has('live_log') ? ' open' : '';
+  html += `<details data-dkey="live_log"${logOpen} style="background:#0B1120;padding:10px 12px;border-radius:10px;border:1px solid #1E293B;">
     <summary style="cursor:pointer;color:#94A3B8;font-weight:600;">Живий лог (${logs.length})</summary>
-    <div style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.5;color:#CBD5E1;">${logs.map(escQ).join('<br>')}</div>
+    <div style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.5;color:#CBD5E1;user-select:text;">${logs.map(escQ).join('<br>')}</div>
   </details>`;
 
+  if (box.dataset.lastHtml === html) return;
+  box.dataset.lastHtml = html;
   box.innerHTML = html;
+  box.scrollTop = prevScroll;
 }
 
 </script>
