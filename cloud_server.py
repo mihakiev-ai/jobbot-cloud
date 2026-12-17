@@ -55,7 +55,7 @@ def get_quota_status():
 
 def enqueue_unique(task_type, ws="miltech", payload=None):
     q = storage.get_queue()
-    if task_type in ("ai_triage", "ai_enrich", "flash_discover", "self_improve", "backup"):
+    if task_type in ("ai_triage", "ai_enrich", "re_triage", "check_links", "flash_discover", "self_improve", "backup"):
         if any(t.get("type") == task_type and t.get("ws") == ws for t in q):
             return False
     storage.push_task(task_type, ws, payload or {}, label=config.TASK_LABELS.get(task_type, task_type))
@@ -79,6 +79,7 @@ def apply_ai_items(ws, items):
                     j[k] = p[k]
             if "cv_tweak" in p:
                 j["cv_tweak"] = bool(p["cv_tweak"])
+            j["profile_ver"] = config.PROFILE_VERSION
         storage.set_json(f"jobs:{ws}", jobs)
 
 
@@ -90,7 +91,7 @@ def trigger_scan_bg(ws, auto_ai=True):
     def _w():
         STATE_FLAGS[key] = True
         try:
-            storage.append_log(f"🔎 [{ws.upper()}] Хмара сканує джерела (Jooble / дошки / TG)...")
+            storage.append_log(f"🔎 [{ws.upper()}] Хмара сканує джерела (DOU / Lobby X / TG / дошки)...")
             rep = scanner.run_scan(ws)
             with LOCK:
                 q = get_quota_status()
@@ -190,10 +191,11 @@ class Handler(BaseHTTPRequestHandler):
                 t = str(active.get("type", ""))
                 if t in ("submit", "fill_form"):
                     flags["send_running"] = True
-                elif t.startswith(("ai_", "flash_", "tailor_", "self_")):
+                elif t.startswith(("ai_", "re_", "check_", "flash_", "tailor_", "self_")):
                     flags["ai_running"] = True
             res = {
                 "version": config.APP_VERSION,
+                "profile_version": config.PROFILE_VERSION,
                 "jobs": storage.get_json(f"jobs:{ws}", []),
                 "quota": get_quota_status(),
                 "flags": flags,
@@ -201,7 +203,6 @@ class Handler(BaseHTTPRequestHandler):
                 "cloud": True,
                 "role": role,
                 "mac": mac,
-                "jooble_ok": bool(scanner.get_jooble_key()),
                 "tg_ok": bool(notifier.is_configured() or mac.get("tg_ok")),
                 "web_paused": wp["paused"],
                 "web_paused_at": wp["at"],
@@ -211,6 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 "self_report": storage.get_self_report(),
                 "resumes": storage.get_resumes_meta(),
                 "hr_stages": config.HR_STAGES,
+                "reject_feedback": storage.get_reject_feedback(),
             }
             self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
         elif parsed.path == "/api/download_audit":
@@ -219,6 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "id": j.get("id"), "status": j.get("status"), "source": j.get("source"),
                     "title": j.get("title"), "score": j.get("ai_score"), "summary": j.get("ai_summary"),
+                    "reject_reason": j.get("reject_reason", ""),
                     "cv_tweak": j.get("cv_tweak", False), "desc": (j.get("full_desc") or j.get("desc") or "")[:400],
                 }
                 for j in jobs if j.get("status") not in ("sent", "already_applied")
@@ -262,6 +265,19 @@ class Handler(BaseHTTPRequestHandler):
                 storage.append_log(f"⏳ [{ws.upper()}] Дописування повних описів додано в чергу.")
             else:
                 resp = {"ok": True, "already_queued": True}
+        elif parsed.path == "/api/check_links":
+            if enqueue_unique("check_links", ws):
+                storage.append_log(f"🔗 [{ws.upper()}] Перевірку живих посилань і дублів додано в чергу.")
+            else:
+                resp = {"ok": True, "already_queued": True}
+        elif parsed.path == "/api/re_triage":
+            scope = body.get("scope") or "outdated"
+            rewrite_letters = bool(body.get("rewrite_letters", scope == "all"))
+            if enqueue_unique("re_triage", ws, {"scope": scope, "rewrite_letters": rewrite_letters}):
+                lbl = "всіх активних + листів" if scope == "all" else "застарілих/неоцінених"
+                storage.append_log(f"♻️ [{ws.upper()}] Переоцінку {lbl} додано в чергу.")
+            else:
+                resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/ai_rewrite":
             storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["ai_rewrite"])
             storage.append_log("⏳ Переписування листа додано в чергу.")
@@ -278,8 +294,7 @@ class Handler(BaseHTTPRequestHandler):
                 resp = {"ok": True, "already_queued": True}
         elif parsed.path == "/api/tg_test":
             if notifier.is_configured():
-                r = notifier.send_test_ping()
-                resp = r
+                resp = notifier.send_test_ping()
             else:
                 storage.push_task("tg_test", ws, {}, label=config.TASK_LABELS["tg_test"])
                 storage.append_log("📨 Запит на тестове Telegram-сповіщення передано на Mac.")
@@ -306,6 +321,13 @@ class Handler(BaseHTTPRequestHandler):
             if ttype:
                 storage.push_task(ttype, tws, tpay, label=f"Повтор: {config.TASK_LABELS.get(ttype, ttype)}")
                 storage.append_log(f"↻ [{tws.upper()}] Повторний запуск: {config.TASK_LABELS.get(ttype, ttype)}")
+        elif parsed.path == "/api/feedback/delete":
+            if body.get("clear_all"):
+                fb = storage.delete_reject_feedback(clear_all=True)
+            else:
+                idx = body.get("idx")
+                fb = storage.delete_reject_feedback(idx=int(idx) if idx is not None else None)
+            resp = {"ok": True, "reject_feedback": fb}
         elif parsed.path == "/api/export_audit":
             resp = {"ok": True, "download_url": f"/api/download_audit?ws={ws}"}
         elif parsed.path == "/api/quota":
@@ -316,17 +338,28 @@ class Handler(BaseHTTPRequestHandler):
                 storage.set_json("quota", q)
         elif parsed.path == "/api/update":
             w = body.get("ws", "miltech")
+            feedback_job = None
             with LOCK:
                 jobs = storage.get_json(f"jobs:{w}", [])
                 for j in jobs:
                     if str(j["id"]) == str(body.get("id")):
-                        for k in ("status", "letter", "user_answer", "hr_stage", "selected_resume", "notes"):
+                        for k in ("status", "letter", "user_answer", "hr_stage", "selected_resume", "notes", "reject_reason"):
                             if k in body:
                                 j[k] = body[k]
                         if body.get("status") == "sent":
                             j["applied_at"] = j.get("applied_at") or storage.now_ymd_hm()
                             j["hr_stage"] = j.get("hr_stage") or "Подано"
+                        if body.get("status") == "rejected":
+                            j["rejected_at"] = storage.now_ymd_hm()
+                            reason = str(body.get("reject_reason") or "").strip()
+                            if reason:
+                                feedback_job = (w, j.get("id"), j.get("title"), reason, j.get("source", ""), j.get("ai_score", ""))
                 storage.set_json(f"jobs:{w}", jobs)
+            if feedback_job:
+                try:
+                    storage.add_reject_feedback(*feedback_job)
+                except Exception:
+                    pass
         elif parsed.path == "/api/import_ai":
             apply_ai_items(body.get("ws", "miltech"), body.get("items", []))
         elif parsed.path == "/api/focus":

@@ -1,11 +1,15 @@
-# Single source of truth for JobBot v5.0: profile, master CV, prompts, stop-rules, labels.
+# Single source of truth for JobBot v5.11: profile, master CV, prompts, stop-rules, labels.
+# Security: NEVER store passwords, API keys, or tokens here — use .env / Render Environment Variables.
 
-APP_VERSION = "5.0"
+APP_VERSION = "5.11"
+PROFILE_VERSION = "2026-12-17-v3"
 
 TASK_LABELS = {
     "ai_triage": "Перевірка Потоку (Flash → AI)",
     "ai_enrich": "Дописування описів і повних текстів",
     "ai_rewrite": "Переписування листа",
+    "re_triage": "Переоцінка активних вакансій (AI)",
+    "check_links": "Перевірка живих посилань і дублів",
     "flash_discover": "Google-пошук вакансій (Flash)",
     "submit": "Відправка відгуків (DOU)",
     "fill_form": "Автозаповнення зовнішньої форми",
@@ -39,6 +43,11 @@ CANDIDATE_CONTACT = {
     "city_en": "Kyiv, Ukraine",
     "linkedin": "",
     "telegram": "",
+    "salary_monthly_usd": "2500",
+    "salary_annual_usd": "30000",
+    "start_date": "Immediately",
+    "work_model": "Hybrid",
+    "hear_about": "Other",
 }
 
 # Verified factual master CV matching resume.pdf — AI may ONLY reorder/emphasize, NEVER fabricate facts.
@@ -52,10 +61,10 @@ MASTER_CV = {
     },
     "summary": (
         "Operations Manager with 5 years of experience in process optimization, logistics, and UAV fleet management. "
-        "As the founder of an agricultural drone business, I bring hands-on field operations experience, B2B/B2G contract delivery, "
-        "and a working understanding of ArduPilot/Mission Planner. Focused on structuring daily operations, reducing costs, "
-        "and leading cross-functional teams in Defense Tech, UAV, and AgriTech. Built custom AI-assisted automation pipelines "
-        "(Python, Playwright, LLM workflows, Google Sheets) to streamline operational reporting."
+        "Built and recently sold an agricultural heavy-UAV service business, bringing hands-on field operations experience, "
+        "B2B/B2G contract delivery, and a working understanding of ArduPilot/Mission Planner. Focused on structuring daily operations, "
+        "reducing costs, and leading cross-functional teams in Defense Tech, UAV, and AgriTech. Builds custom AI-assisted dashboards "
+        "and workflow automations (Python, Playwright, LLM pipelines) to keep execution transparent."
     ),
     "education": [
         {
@@ -84,38 +93,38 @@ MASTER_CV = {
         },
     ],
     "competencies": [
-        "Operations Management & Process Optimization",
-        "Team Leadership & Cross-Functional Coordination",
-        "UAV Fleet Logistics & Field Operations",
-        "B2B & B2G Stakeholder Relations & Contracts",
-        "AI Integration & Workflow Automation",
+        "Operations Management & Crisis Turnaround",
+        "Team Coordination & Cross-Functional Leadership",
+        "UAV Fleet Logistics & Hands-on Field Operations",
+        "B2B & B2G Negotiations, Partnerships & Contracts",
+        "AI Dashboards & Workflow Automation",
         "Hands-on Technical Troubleshooting",
         "Software: DJI Terra (Adv.), ArduPilot / Mission Planner (Basic), Python, Playwright, LLM Pipelines, Google Sheets",
     ],
     "experience": [
         {
             "id": "agrodrone",
-            "role": "FOUNDER & OWNER",
+            "role": "FOUNDER & OWNER (SOLD)",
             "company": "AgroDroneTech",
             "years": "2022-2026",
             "bullets": [
-                "Built and scaled an agricultural drone service business from scratch, covering 16,000+ hectares per season.",
-                "Managed B2B and B2G commercial partnerships and crop spraying contracts for private farms and state-owned enterprises.",
-                "Organized logistics, field deployment, and daily maintenance workflows for heavy-lift drones (DJI Agras T30, T40, T50).",
+                "Built, scaled, and recently exited an agricultural heavy-drone service business covering 16,000+ hectares per season.",
+                "Led B2B and B2G negotiations, commercial partnerships, and service contracts for private farms and state-owned institutions.",
+                "Organized end-to-end logistics, field deployment, and daily maintenance workflows for heavy-lift drones (DJI Agras T30, T40, T50).",
                 "Performed hands-on hardware troubleshooting and coordinated field repairs to minimize fleet downtime.",
                 "Designed and outfitted custom enclosed utility trailers and auxiliary field equipment for heavy UAV operations.",
             ],
         },
         {
             "id": "litay",
-            "role": "COO (CHIEF OPERATING OFFICER)",
+            "role": "COO / CRISIS OPERATIONS MANAGER",
             "company": "Litay",
             "years": "2024-2025",
             "bullets": [
-                "Directed a comprehensive operational turnaround, bringing the business from loss-making to profitability within 6 months.",
+                "Hired as a crisis operational manager to turn around a loss-making business, bringing it to stable profitability within 6 months.",
                 "Executed cost-optimization initiatives, reducing operational expenses by ~30% while maintaining service quality.",
                 "Restructured core workflows and modernized UAV fleet operations, increasing team throughput and reliability.",
-                "Managed a cross-functional team of 12 specialists, aligning daily execution with company targets.",
+                "Coordinated a cross-functional team of 12 specialists, aligning daily execution with clear operational targets.",
             ],
         },
         {
@@ -124,7 +133,7 @@ MASTER_CV = {
             "company": "Purple West NGO",
             "years": "2022-2023",
             "bullets": [
-                "Coordinated complex evacuations and logistics for over 5,000 civilians and military personnel.",
+                "Coordinated complex evacuations, transportation, and logistics for over 5,000 civilians and military personnel.",
                 "Managed crisis communications and partnerships with military units, local authorities, and international donors (Japan, Israel).",
                 "Oversaw distribution of humanitarian aid, equipment supply, and housing logistics for evacuees.",
             ],
@@ -144,21 +153,25 @@ MASTER_CV = {
 }
 
 PROFILE_BRIEF = (
-    "Кандидат: Михайло Захаров (Київ / Київська обл. або віддалено; вільно володіє діловою англійською; очікування $2400+).\n"
-    "Досвід (5 років операційного та проєктного управління):\n"
-    "- COO у «Літай» (2024-2025): команда 12 людей, скорочення операційних витрат на ~30%, вивід бізнесу в прибуток за 6 місяців.\n"
-    "- Засновник AgroDroneTech (2022-2026): важкі БПЛА DJI Agras T30/T40/T50 (>16 000 га/сезон), B2B та B2G контракти, польова логістика, "
-    "організація ремонтів і ТО дронів, проєктування і збірка спецпричепів та польового обладнання під важкі БПЛА.\n"
-    "- Defense Tech із 2022: польові випробування БПЛА, постачання техніки військовим, розуміння ринку Brave1/АОЗ/DOT-Chain, базово ArduPilot/Mission Planner.\n"
-    "- Регіональний менеджер Purple West NGO (2022-2023): логістика та координація з військовими й міжнародними донорами (Японія, Ізраїль).\n"
-    "- Спеціаліст із залізничної логістики ITK (2020-2022). Освіта: юрист (бакалавр) + магістратура держуправління (АПСВТ). "
-    "Практичний досвід AI-автоматизації робочих процесів (Python, LLM-пайплайни).\n\n"
+    "Кандидат: Михайло Захаров (Київ / Київська обл. або віддалено; впевнена ділова англійська; очікування $2400–2500+).\n"
+    "Реальний бекграунд (5 років операційного, проєктного управління, логістики та бізнесу):\n"
+    "- Власний бізнес із важкими агродронами (AgroDroneTech, 2022-2026), який побудував із нуля та нещодавно ПРОДАВ — тепер 100% фокусується на фултайм у MilTech як найактуальнішому та найперспективнішому напрямку. "
+    "Обробка понад 16 000 га/сезон на DJI Agras T30/T40/T50, польова логістика, ремонти й ТО дронів, проєктування та збірка спецпричепів, реальні B2B/B2G переговори й договори.\n"
+    "- Кризовий операційний менеджер / COO (2024-2025): був найнятий саме як антикризовий управлінець, щоб підняти збиткову компанію — навів порядок у команді з 12 людей, скоротив витрати на ~30% і вивів бізнес у плюс за 6 місяців.\n"
+    "- Наскрізний досвід у логістиці, перевезеннях і партнерствах через увесь шлях: залізничні перевезення (ITK, 2020-2022), кризова логістика й робота з військовими та міжнародними донорами з Японії й Ізраїлю у 2022-2023 (Purple West NGO), польова логістика у власному бізнесі.\n"
+    "- Дотичність до Defense Tech із 2022: польові випробування БПЛА, ремонти DJI Mavic, постачання техніки військовим через БФ, базово ArduPilot/Mission Planner. "
+    "ВАЖЛИВО: у кандидата НЕМАЄ досвіду комерційних продажів у MilTech, закритих оборонних угод під NDA, роботи з Brave1, АОЗ, DOT-Chain чи процедурами держзакупівель МОУ.\n"
+    "- Сильні сторони: практик (багато робить своїми руками), класно координує людей, уміє вести перемовини й читати договори (з досвіду бізнесу), "
+    "самостійно створює дашборди та робочі автоматизації через AI (Python, LLM, Telegram/веб-інструменти). Юридична освіта та магістратура з держуправління дали ширший кругозір і розуміння законів та процесів.\n\n"
     "ЦІЛЬОВІ РОЛІ (підходять):\n"
-    "- Operations Manager / Head of Operations / COO\n"
-    "- Project / Program Manager (R&D, Hardware, UAV, AgriTech, виробничі або бізнес-проєкти) — БЕЗ вимоги глибокого інженерного бекграунду\n"
-    "- Key Account Manager / BDM / Partnerships / Technical Sales (теплі B2B/B2G партнерства, контракти)\n\n"
+    "- Operations Manager / Head of Operations / COO / Crisis Ops Manager\n"
+    "- Project / Program Manager (операційні, виробничі, бізнес-, логістичні, UAV / Hardware / R&D проєкти). "
+    "ВАЖЛИВИЙ ПРИНЦИП ОЦІНКИ PM: дивись на СУКУПНІСТЬ вимог! Інструменти на кшталт Jira, Confluence, Notion, Asana можна швидко опанувати в процесі — НЕ відсікай вакансію лише через Jira. "
+    "Відсікай тільки тоді, коли обов'язково вимагається вузький хардовий досвід, якого не підробиш і швидко не вивчиш (наприклад, 2+ роки управління розробкою ПЗ / Embedded C++ / firmware / PCB-дизайном).\n"
+    "- Key Account Manager / Partnerships / Contract Manager / BDM у загальному B2B/B2G або AgriTech (теплі переговори, супровід контрактів, БЕЗ вимоги обов'язкового досвіду оборонних продажів чи холодних дзвінків).\n\n"
     "ЖОРСТКО НЕ ПІДХОДЯТЬ (relevant=false):\n"
-    "- Ролі, де у вимогах ОБОВ'ЯЗКОВА інженерна освіта або досвід RF Engineer / Electronic Engineer / PCB / Embedded C++ / Hardware Design / Mechanical Design / Systems Engineer (глибокий) / Domain-Driven Design\n"
+    "- Суворий MilTech Sales / Defense BDM, де ОБОВ'ЯЗКОВІ: досвід продажів саме в MilTech/оборонці, самостійно закриті оборонні угоди (NDA) або знання оборонних закупівель (АОЗ / МОУ / військові частини)\n"
+    "- Ролі, де ОБОВ'ЯЗКОВА інженерна освіта або глибокий досвід RF Engineer / Electronic Engineer / PCB / Embedded C++ / Firmware / Mechanical Design / Domain-Driven Design / розробка ПЗ\n"
     "- Холодні дзвінки, SDR, BDR, Outbound Sales, телемаркетинг\n"
     "- Чисті закупівлі (Procurement / Supply Chain / категорійний менеджер / тендерний спеціаліст)\n"
     "- Впровадження чи розвиток корпоративних ERP/SAP-систем (TacERP, SAP, Odoo, 1C) та бюрократичні держ-ІТ ролі (Міністерство оборони / Міноборони)\n"
@@ -168,19 +181,24 @@ PROFILE_BRIEF = (
 )
 
 LETTER_RULES = (
-    "ПРАВИЛА СУПРОВІДНОГО ЛИСТА (дотримуватись жорстко):\n"
-    "1. Жива, природна ділова українська від першої особи (3-5 речень) без ШІ-штампів і канцеляризмів.\n"
-    "2. НЕ переказуй всю біографію — обери 2-3 найсильніші факти, які б'ють точно в задачі саме цієї вакансії.\n"
-    "3. Починай просто: «Добрий день!» або «Вітаю!» і одразу до суті.\n"
-    "4. ПРО АНГЛІЙСЬКУ: НІКОЛИ не пиши літери рівнів на кшталт «B2/C1», «B2-C1», «Upper-Intermediate/Advanced». "
-    "Якщо для ролі важлива англійська, пиши природно без літер, наприклад: «Вільно володію діловою англійською, тож зможу без бар'єрів координувати проєкти...».\n"
-    "5. ЗАБОРОНЕНІ ШТАМПИ: «Вітаю команду...», «Мене зацікавила вакансія...», «готовий застосувати свої компетенції...», "
-    "«включно з розвитком технологічних рішень», «допомагають ефективно вести...».\n"
-    "6. ЗАБОРОНЕНІ СЛОВА: «річний контракт», «сервісний центр», «керування інженерами», «пів року».\n"
-    "7. Завершуй спокійно в 1 коротке речення (наприклад: «Резюме додав, буду радий обговорити деталі.»)."
+    "ПРАВИЛА СУПРОВІДНОГО ЛИСТА (жива людська мова, індивідуально під кожну компанію):\n"
+    "1. МОВА: Якщо опис вакансії АНГЛІЙСЬКОЮ — пиши СТРОГО АНГЛІЙСЬКОЮ (проста, впевнена, жива ділова англійська, 4-6 речень). "
+    "Якщо опис українською — пиши живою розмовно-діловою українською (4-6 речень), як дорослий практик пише іншій людині, а не як чат-бот.\n"
+    "2. ПОЧАТОК: українською завжди починай просто з «Вітаю!» (англійською — «Hi,» або «Hello,»). НІКОЛИ не пиши «Вітаю команду...», «Мене зацікавила вакансія...», «Бачу, вам потрібен...», 'I am thrilled/excited to apply', 'I am writing to express my interest'.\n"
+    "3. ІНДИВІДУАЛЬНО ПІД КОМПАНІЮ: витягни реальну суть задач саме цієї вакансії й підбери 2-3 найвлучніші факти з колоди кандидата (НЕ вивалюй всю біографію в один лист):\n"
+    "   - Нещодавно продав власний бізнес із важкими агродронами, який будував із нуля, і шукає фултайм саме в MilTech (найактуальніший і найперспективніший напрямок).\n"
+    "   - Був найнятий як кризовий операційний менеджер / COO, щоб підняти компанію зі збитків, і це вийшло (НЕ згадуй у листі назву компанії «Літай» — вона й так є в резюме!).\n"
+    "   - Практик: багато вміє робити своїми руками, добре координує людей і веде перемовини.\n"
+    "   - Сам збирає робочі дашборди й автоматизації за допомогою AI для контролю задач і процесів.\n"
+    "   - Наскрізний досвід у логістиці, перевезеннях і роботі з партнерами (від залізниці й волонтерки 22-го з міжнародними донорами до польової логістики власного бізнесу).\n"
+    "   - Практична робота з договорами й B2G (з досвіду бізнесу, плюс юридична освіта й держуправління для ширшого розуміння процесів).\n"
+    "   - Впевнена англійська для робочої комунікації (НІКОЛИ не пиши літери «B2/C1», «Upper-Intermediate»).\n"
+    "4. АНТИ-ШІ СТИЛЬ (КРИТИЧНО): НІКОЛИ не використовуй довгі тире «—» (став звичайну кому або крапку), НЕ пиши переліки цифр у дужках на кшталт «(12 людей, -30%, 6 місяців)», НЕ вживай канцеляризми («застосувати компетенції», «перезібрав процеси», «включно з розвитком технологічних рішень», 'leverage my skills', 'proven track record').\n"
+    "5. ЧЕСНІСТЬ: КАТЕГОРИЧНО ЗАБОРОНЕНО вигадувати досвід із Brave1, АОЗ, DOT-Chain, закритими оборонними продажами під NDA, держзакупівлями МОУ, «річним контрактом», «сервісним центром», «керуванням інженерами», «пів року» або програмуванням.\n"
+    "6. ФІНАЛ: 1 спокійне коротке речення (укр: «Резюме прикріпив. Якщо такий досвід вам підходить, буду радий коротко зідзвонитись і обговорити деталі.» / eng: «My resume is attached. If this background fits what you need, I'd be glad to jump on a quick call and discuss the role.»)."
 )
 
-# Extra hard-stop phrases checked inside FULL job descriptions (not just titles)
+# Extra hard-stop phrases checked inside FULL job descriptions (strictly unambiguous stops only)
 FULL_DESC_HARD_STOPS = (
     "rf engineer", "радіочастотним інженером", "інженером-електронщиком",
     "electronic engineer", "pcb design", "embedded c++", "verilog", "fpga",
@@ -190,29 +208,68 @@ FULL_DESC_HARD_STOPS = (
 )
 
 
-def build_prefilter_prompt(workspace, pack):
+def _format_feedback_block(workspace, feedback):
+    if not feedback or not isinstance(feedback, list):
+        return ""
+    relevant = [
+        f for f in feedback
+        if isinstance(f, dict)
+        and (f.get("reason") or "").strip()
+        and (not f.get("ws") or f.get("ws") == workspace)
+    ][:12]
+    if not relevant:
+        return ""
+    lines = []
+    for f in relevant:
+        title = (f.get("title") or "")[:90]
+        reason = (f.get("reason") or "").strip()[:140]
+        lines.append(f"- «{title}» -> причина відхилення: {reason}")
+    return (
+        "\nНЕЩОДАВНІ ВІДХИЛЕННЯ КАНДИДАТА (м'яке калібрування):\n"
+        + "\n".join(lines)
+        + "\nОБЕРЕЖНО: це орієнтир, а НЕ заборона на цілі категорії! Не відсікай сильні цільові вакансії "
+        "(Operations Manager, UAV/Hardware PM, теплі B2B/B2G партнерства) лише через схожу назву; "
+        "відхиляй тільки коли в новій вакансії реально повторюється вказана кандидатом проблема.\n"
+    )
+
+
+def build_prefilter_prompt(workspace, pack, feedback=None):
     import json
+    fb_block = _format_feedback_block(workspace, feedback)
     return (
         f"Ти швидкий первинний фільтр вакансій (напрям: {workspace.upper()}).\n"
-        f"{PROFILE_BRIEF}\n\n"
+        f"{PROFILE_BRIEF}\n"
+        f"{fb_block}\n"
         "Завдання: оціни кожну вакансію. Якщо є сумнів — краще залиш keep=true (її перевірить сильніша модель після завантаження повного опису). "
-        "Відсікай (keep=false) очевидне сміття, нецільові сфери, суто інженерні/програмістські ролі, холодні дзвінки/SDR, HR, закупівлі, бухгалтерію, Junior, охорону або інші міста без віддаленки.\n"
+        "Відсікай (keep=false) очевидне сміття, нецільові сфери, суто інженерні/програмістські ролі, суворий MilTech Sales із закритими угодами під NDA, холодні дзвінки/SDR, HR, закупівлі, бухгалтерію, Junior, охорону або інші міста без віддаленки.\n"
         "Поверни ТІЛЬКИ валідний JSON-масив без пояснень:\n"
         '[{"id":"...","keep":true,"reason":"коротко 5-10 слів українською"}]\n\n'
         f"ВАКАНСІЇ:\n{json.dumps(pack, ensure_ascii=False)}"
     )
 
 
-def build_deep_triage_prompt(workspace, pack, mode="triage"):
+def build_deep_triage_prompt(workspace, pack, mode="triage", feedback=None):
     import json
-    extra_mode = (
-        "Оціни кожну вакансію на основі ПОВНОГО тексту опису (якщо в описі вимагається суто інженерна освіта, RF/PCB/Embedded інженерія, холодні дзвінки чи закупівлі — став relevant=false!)."
-        if mode == "triage"
-        else "Онови короткий опис, підказки, ключові вимоги і лист (якщо порожній або режим переписування) для цих вакансій."
-    )
+    fb_block = _format_feedback_block(workspace, feedback)
+    if mode == "triage":
+        extra_mode = (
+            "Оціни кожну вакансію на основі ПОВНОГО тексту опису за актуальним профілем. "
+            "Якщо обов'язкові вимоги вимагають суто інженерної освіти/RF/PCB/Embedded, холодних дзвінків, чистих закупівель, "
+            "або обов'язкового досвіду продажів у MilTech із закритими оборонними угодами під NDA та держзакупівлями — став relevant=false! "
+            "Для PM-ролей оцінюй сукупність вимог: Jira/Notion/Asana не є стопом, якщо сама суть ролі операційна/проєктна і реальна для кандидата."
+        )
+    elif mode == "re_triage":
+        extra_mode = (
+            "ПЕРЕОЦІНКА НАЯВНИХ ВАКАНСІЙ за оновленими правилами профілю та новим живим стилем листів. "
+            "Перевір кожну вакансію чесно по ПОВНОМУ тексту: якщо вона не підходить за новими жорсткими правилами (наприклад, обов'язкові продажі в MilTech під NDA, вузька інженерка, чисті закупівлі) — став relevant=false. "
+            "Для релевантних онови точну оцінку ai_score (1-10/10), коротку суть, ключові вимоги, практичні поради та напиши свіжий живий супровідний лист за правилами."
+        )
+    else:
+        extra_mode = "Онови короткий опис, підказки, ключові вимоги і напиши живий лист за правилами (якщо порожній або режим переписування) для цих вакансій."
     return (
         f"Ти кар'єрний асистент для пошуку роботи (напрям: {workspace.upper()}).\n"
-        f"{PROFILE_BRIEF}\n\n"
+        f"{PROFILE_BRIEF}\n"
+        f"{fb_block}\n"
         f"{LETTER_RULES}\n\n"
         f"ЗАВДАННЯ: {extra_mode}\n"
         "Поверни ТІЛЬКИ чистий валідний JSON-масив (без markdown-обгорток, без вступного тексту) з такими полями для КОЖНОГО id:\n"
@@ -226,7 +283,7 @@ def build_deep_triage_prompt(workspace, pack, mode="triage"):
         '    "ai_tips": "1-2 конкретні поради: чому сильний збіг або які ризики/нюанси уточнити",\n'
         '    "cv_tweak": true або false,\n'
         '    "cv_note": "що саме підсвітити в резюме під цю роль (або порожньо)",\n'
-        '    "letter": "готовий лист українською (або порожньо, якщо relevant=false)"\n'
+        '    "letter": "готовий живий лист МОВОЮ ВАКАНСІЇ без довгих тире і ШІ-штампів (порожньо, якщо relevant=false)"\n'
         '  }\n'
         ']\n\n'
         f"ВАКАНСІЇ:\n{json.dumps(pack, ensure_ascii=False)}"

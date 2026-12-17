@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>JobBot v5.0 — MilTech & Агро</title>
+<title>JobBot v5.11 — MilTech &amp; Агро</title>
 <style>
 :root {
   --bg: #0B1120;
@@ -121,9 +121,10 @@ a:hover { text-decoration: underline; }
 .btn-danger:hover:not(:disabled) { background: #5B1923; }
 .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; font-weight: 600; }
 
+/* Search + Sort + Filter chips */
 .search-row {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .search-in {
   flex: 1 1 200px; min-width: 0;
@@ -131,6 +132,22 @@ a:hover { text-decoration: underline; }
   border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--text);
 }
 .search-in:focus { outline: none; border-color: #3B82F6; }
+.sort-sel {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 10px; font-size: 12.5px; font-weight: 600;
+  color: var(--text); cursor: pointer;
+}
+.filter-chips {
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+  margin-bottom: 10px;
+}
+.fchip {
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all .15s;
+}
+.fchip:hover { border-color: #475569; color: var(--text); }
+.fchip.active { background: #172554; border-color: #3B82F6; color: #93C5FD; }
 
 /* Log bar */
 .log-strip {
@@ -155,9 +172,7 @@ a:hover { text-decoration: underline; }
   border-radius: var(--radius); padding: 14px;
   min-width: 0; overflow: hidden;
 }
-.card-head {
-  display: flex; align-items: flex-start; gap: 10px;
-}
+.card-head { display: flex; align-items: flex-start; gap: 10px; }
 .card-check {
   width: 18px; height: 18px; margin-top: 3px; flex-shrink: 0; accent-color: #3B82F6; cursor: pointer;
 }
@@ -176,9 +191,7 @@ a:hover { text-decoration: underline; }
 .score-badge.mid { background: #172554; color: #60A5FA; border-color: #1D4ED8; }
 .score-badge.lo { background: #451A03; color: #FBBF24; border-color: #92400E; }
 
-.tags {
-  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
-}
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tag {
   font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 7px;
   background: #1E293B; color: #CBD5E1; border: 1px solid #334155;
@@ -189,6 +202,7 @@ a:hover { text-decoration: underline; }
 .tag.amber { background: #451A03; color: #FDE68A; border-color: #B45309; }
 .tag.purple { background: #2E1065; color: #DDD6FE; border-color: #6D28D9; }
 .tag.red { background: #450A0A; color: #FCA5A5; border-color: #991B1B; }
+.tag.muted { background: #0F172A; color: #94A3B8; border-color: #1E293B; }
 
 .summary-box {
   background: #0F172A; border: 1px solid #1E293B;
@@ -199,14 +213,9 @@ a:hover { text-decoration: underline; }
   color: #64748B; text-transform: uppercase; margin-bottom: 5px;
 }
 .summary-txt { font-size: 13px; color: #E2E8F0; word-break: break-word; }
-.req-list {
-  margin: 7px 0 0; padding-left: 16px; font-size: 12px; color: #CBD5E1;
-}
+.req-list { margin: 7px 0 0; padding-left: 16px; font-size: 12px; color: #CBD5E1; }
 .req-list li { margin-bottom: 2px; }
-.tips-txt {
-  margin-top: 8px; font-size: 12.5px; color: #FDE68A;
-  word-break: break-word;
-}
+.tips-txt { margin-top: 8px; font-size: 12.5px; color: #FDE68A; word-break: break-word; }
 
 /* Expandable full description */
 details.desc-det {
@@ -235,10 +244,7 @@ details.desc-det summary {
   background: var(--card-2); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--text);
 }
-.cv-changes {
-  width: 100%; font-size: 11.5px; color: #86EFAC;
-  margin-top: 4px; padding-left: 16px;
-}
+.cv-changes { width: 100%; font-size: 11.5px; color: #86EFAC; margin-top: 4px; padding-left: 16px; }
 
 /* Letter */
 .letter-head {
@@ -253,9 +259,7 @@ details.desc-det summary {
 .letter-ta:focus { outline: none; border-color: #3B82F6; }
 
 /* Card footer actions */
-.card-actions {
-  display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;
-}
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .card-actions .btn-main { flex: 1 1 180px; }
 
 /* Funnel in Sent tab */
@@ -303,6 +307,7 @@ details.desc-det summary {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;
 }
+.modal.sm { max-width: 520px; }
 .modal-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 13px 16px; border-bottom: 1px solid var(--border);
@@ -316,14 +321,26 @@ details.desc-det summary {
   padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
 }
 
-.status-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
-}
-.stat-tile {
-  background: var(--card-2); padding: 10px 12px; border-radius: 10px; min-width: 0;
-}
+.status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stat-tile { background: var(--card-2); padding: 10px 12px; border-radius: 10px; min-width: 0; }
 .stat-tile .k { color: var(--muted); font-size: 11px; }
 .stat-tile .v { font-weight: 700; margin-top: 3px; font-size: 12.5px; word-break: break-word; }
+
+.refresh-opt {
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.refresh-opt .ro-title { font-weight: 700; font-size: 13.5px; }
+.refresh-opt .ro-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+.reason-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.rchip {
+  border: 1px solid #334155; background: #1E293B; color: #E2E8F0;
+  border-radius: 999px; padding: 7px 12px; font-size: 12.5px; font-weight: 600;
+  cursor: pointer;
+}
+.rchip:hover { border-color: #60A5FA; }
+.rchip.picked { background: #7F1D1D; border-color: #EF4444; color: #FEE2E2; }
 
 /* Tinder overlay */
 .tinder-card {
@@ -346,7 +363,6 @@ details.desc-det summary {
 }
 .toast.show { display: block; }
 
-/* Mobile-first tight layout */
 @media (max-width: 640px) {
   .app { padding: 10px 10px 88px; }
   .topbar { gap: 6px; }
@@ -354,7 +370,9 @@ details.desc-det summary {
   .top-tools { width: 100%; justify-content: space-between; }
   .top-tools .icon-btn { flex: 1; justify-content: center; padding: 8px 6px; font-size: 12.5px; }
   .toolbar .btn { flex: 1 1 calc(50% - 4px); padding: 9px 10px; font-size: 12.5px; }
+  .sort-sel { width: 100%; }
   .status-grid { grid-template-columns: 1fr; }
+  .refresh-opt { flex-direction: column; align-items: stretch; }
   .card { padding: 12px; }
   .card-actions .btn { flex: 1 1 100%; }
   .card-actions .btn-half { flex: 1 1 calc(50% - 4px); }
@@ -378,7 +396,7 @@ details.desc-det summary {
     </div>
   </div>
 
-  <!-- Compact Status Strip (wraps cleanly on iPhone) -->
+  <!-- Compact Status Strip -->
   <div class="status-strip">
     <div class="st-main">
       <span class="st-dot" id="st_dot"></span>
@@ -392,13 +410,27 @@ details.desc-det summary {
   <div class="toolbar" id="admin_toolbar">
     <button class="btn btn-primary" onclick="scanNow()">🔎 Знайти нові</button>
     <button class="btn btn-soft" onclick="runFlowAI()">⚡ Перевірити потік</button>
-    <button class="btn btn-soft" id="btn_enrich" onclick="runEnrich()">📄 Повні описи</button>
+    <button class="btn btn-soft" id="btn_refresh_db" onclick="openRefreshModal()">🔄 Оновити базу</button>
     <button class="btn btn-soft" onclick="openRejected()">🗑 Відхилені (<span id="rej_cnt">0</span>)</button>
   </div>
 
-  <!-- Search Filter -->
+  <!-- Search + Sorting -->
   <div class="search-row">
-    <input class="search-in" id="search_in" placeholder="Фільтр по назві, компанії або джерелу..." oninput="renderCards()">
+    <input class="search-in" id="search_in" placeholder="Пошук по назві, компанії або джерелу..." oninput="renderCards()">
+    <select class="sort-sel" id="sort_sel" onchange="onSortChange(this.value)">
+      <option value="smart">🎯 Топ-рейтинг</option>
+      <option value="score">⭐ За оцінкою ШІ</option>
+      <option value="newest">🆕 Від нових до старих</option>
+      <option value="oldest">⏳ Від старих до нових</option>
+    </select>
+  </div>
+
+  <!-- Quick Filter Chips -->
+  <div class="filter-chips" id="filter_chips">
+    <button class="fchip" id="fc_hi" onclick="toggleFilter('hi')">⭐ 8+ балів</button>
+    <button class="fchip" id="fc_booking" onclick="toggleFilter('booking')">🛡 Бронювання</button>
+    <button class="fchip" id="fc_dou" onclick="toggleFilter('dou')">Тільки DOU</button>
+    <button class="fchip" id="fc_unscored" onclick="toggleFilter('unscored')">Без оцінки / старі</button>
   </div>
 
   <!-- Live Log Preview -->
@@ -427,11 +459,42 @@ details.desc-det summary {
   </div>
 </div>
 
+<!-- Database Refresh & Re-triage Modal -->
+<div class="modal-bg" id="refresh_modal" onclick="if(event.target===this)closeModal('refresh_modal')">
+  <div class="modal sm">
+    <div class="modal-head">
+      <h3>🔄 Оновлення бази та переоцінка</h3>
+      <button class="modal-close" onclick="closeModal('refresh_modal')">✕</button>
+    </div>
+    <div class="modal-body" id="refresh_modal_body"></div>
+  </div>
+</div>
+
+<!-- Reject Reason Modal (1-click skip OR save for AI learning) -->
+<div class="modal-bg" id="reject_modal" onclick="if(event.target===this)closeModal('reject_modal')">
+  <div class="modal sm">
+    <div class="modal-head">
+      <h3>✕ Чому не підходить?</h3>
+      <button class="modal-close" onclick="closeModal('reject_modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="rej_job_title" style="font-weight:700;font-size:13.5px;color:#E2E8F0;word-break:break-word;"></div>
+      <div style="font-size:12px;color:#94A3B8;">Причина необовʼязкова — але якщо вкажеш, бот запамʼятає її для наступних перевірок і вечірнього Self-Improve (завжди можна видалити в ⚙️).</div>
+      <div class="reason-chips" id="reason_chips"></div>
+      <input class="search-in" id="rej_reason_in" placeholder="Свій короткий коментар (необов'язково)...">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+        <button class="btn btn-soft" style="flex:1;" onclick="confirmReject(false)">✕ Просто відхилити</button>
+        <button class="btn btn-danger" style="flex:1;" onclick="confirmReject(true)">🧠 Відхилити і запам'ятати</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Queue & Status Modal -->
 <div class="modal-bg" id="queue_modal" onclick="if(event.target===this)closeModal('queue_modal')">
   <div class="modal">
     <div class="modal-head">
-      <h3>📋 Статус системи, черга та діагностика (v5.0)</h3>
+      <h3>📋 Статус системи, черга та діагностика</h3>
       <button class="modal-close" onclick="closeModal('queue_modal')">✕</button>
     </div>
     <div class="modal-body" id="queue_modal_body"></div>
@@ -442,7 +505,7 @@ details.desc-det summary {
 <div class="modal-bg" id="improve_modal" onclick="if(event.target===this)closeModal('improve_modal')">
   <div class="modal">
     <div class="modal-head">
-      <h3>🧠 Self-Check & Self-Improve — Поради дня</h3>
+      <h3>🧠 Self-Check &amp; Self-Improve — Поради дня</h3>
       <button class="modal-close" onclick="closeModal('improve_modal')">✕</button>
     </div>
     <div class="modal-body" id="improve_modal_body"></div>
@@ -453,7 +516,7 @@ details.desc-det summary {
 <div class="modal-bg" id="settings_modal" onclick="if(event.target===this)closeModal('settings_modal')">
   <div class="modal">
     <div class="modal-head">
-      <h3>⚙️ Налаштування та інструменти</h3>
+      <h3>⚙️ Налаштування, фідбек та інструменти</h3>
       <button class="modal-close" onclick="closeModal('settings_modal')">✕</button>
     </div>
     <div class="modal-body" id="settings_modal_body"></div>
@@ -484,13 +547,25 @@ details.desc-det summary {
 
 <script>
 let WS = localStorage.getItem('jobbot_ws') || 'miltech';
+let SORT_BY = localStorage.getItem('jobbot_sort') || 'smart';
 let TAB = 'selected';
 let JOBS = [];
 let LAST_STATE = null;
 let ROLE = 'admin';
 let SELECTED_IDS = new Set();
+let FILTERS = { hi: false, booking: false, dou: false, unscored: false };
 let T_DECK = [];
 let T_UNDO = [];
+let PENDING_REJECT_ID = null;
+
+const QUICK_REASONS = [
+  'Немає такого досвіду',
+  'Суворий MilTech Sales / NDA',
+  'Вузька інженерка / Dev',
+  'Мала ЗП / умови',
+  'Не та локація / формат',
+  'Просто нецікаво',
+];
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -524,11 +599,57 @@ function parseScoreNum(s) {
   return m ? parseFloat(m[1]) : 0;
 }
 
-function daysSince(ymd) {
+function parseDateMs(ymd) {
   if (!ymd) return 0;
   const d = new Date(String(ymd).replace(' ', 'T'));
-  if (isNaN(d.getTime())) return 0;
-  return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+function daysSince(ymd) {
+  const ms = parseDateMs(ymd);
+  if (!ms) return 0;
+  return Math.max(0, Math.floor((Date.now() - ms) / 86400000));
+}
+
+function jobHasBooking(j) {
+  return Boolean(j.has_booking || /бронюв/i.test(`${j.title || ''} ${j.ai_summary || ''} ${j.desc || ''}`));
+}
+
+function smartRank(j) {
+  const sc = parseScoreNum(j.ai_score);
+  const bookingBonus = jobHasBooking(j) ? 1.0 : 0;
+  const douBonus = j.source_type === 'DOU' ? 0.5 : 0;
+  const age = daysSince(j.found_at);
+  const agePenalty = (age >= 25 ? 2.0 : (age >= 14 ? 1.0 : 0));
+  const summaryBonus = (j.ai_summary || '').trim() ? 0.2 : -1.5;
+  return sc + bookingBonus + douBonus + summaryBonus - agePenalty;
+}
+
+function sortJobsList(list) {
+  const arr = [...list];
+  if (SORT_BY === 'score') {
+    arr.sort((a, b) => (parseScoreNum(b.ai_score) - parseScoreNum(a.ai_score)) || (parseDateMs(b.found_at) - parseDateMs(a.found_at)));
+  } else if (SORT_BY === 'newest') {
+    arr.sort((a, b) => parseDateMs(b.found_at) - parseDateMs(a.found_at));
+  } else if (SORT_BY === 'oldest') {
+    arr.sort((a, b) => (parseDateMs(a.found_at) || 9e15) - (parseDateMs(b.found_at) || 9e15));
+  } else {
+    arr.sort((a, b) => (smartRank(b) - smartRank(a)) || (parseDateMs(b.found_at) - parseDateMs(a.found_at)));
+  }
+  return arr;
+}
+
+function onSortChange(val) {
+  SORT_BY = val;
+  localStorage.setItem('jobbot_sort', val);
+  renderCards();
+}
+
+function toggleFilter(key) {
+  FILTERS[key] = !FILTERS[key];
+  const el = document.getElementById('fc_' + key);
+  if (el) el.classList.toggle('active', FILTERS[key]);
+  renderCards();
 }
 
 function switchWS(w) {
@@ -581,13 +702,16 @@ function splitBuckets() {
     !['new_triage', 'sent', 'already_applied', 'rejected'].includes(j.status) &&
     !attnIds.has(String(j.id))
   );
-  selected.sort((a, b) => parseScoreNum(b.ai_score) - parseScoreNum(a.ai_score));
   return { flow, selected, attention, sent, rejected };
+}
+
+function isOutdatedJob(j) {
+  const curVer = (LAST_STATE && LAST_STATE.profile_version) || '';
+  return !parseScoreNum(j.ai_score) || !(j.ai_summary || '').trim() || (curVer && j.profile_ver !== curVer);
 }
 
 function renderCards() {
   const box = document.getElementById('cards');
-  // Preserve open <details> and active typing
   if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') {
     return;
   }
@@ -603,27 +727,31 @@ function renderCards() {
   document.getElementById('cnt_sent').textContent = sent.length;
   document.getElementById('rej_cnt').textContent = rejected.length;
 
-  const needEnrich = selected.filter(j => !(j.ai_summary || '').trim() || !j.page_enriched).length;
-  const eb = document.getElementById('btn_enrich');
-  if (eb) eb.textContent = needEnrich ? `📄 Повні описи (${needEnrich})` : '📄 Повні описи ✓';
+  const outdatedCnt = selected.filter(isOutdatedJob).length;
+  const rb = document.getElementById('btn_refresh_db');
+  if (rb) rb.textContent = outdatedCnt ? `🔄 Оновити базу (${outdatedCnt})` : '🔄 Оновити базу';
 
   const q = (document.getElementById('search_in').value || '').trim().toLowerCase();
   const listMap = { flow, selected, attention, sent };
-  let items = listMap[TAB] || [];
+  let items = sortJobsList(listMap[TAB] || []);
+
   if (q) {
-    items = items.filter(j =>
-      `${j.title || ''} ${j.source || ''} ${j.ai_summary || ''}`.toLowerCase().includes(q)
-    );
+    items = items.filter(j => `${j.title || ''} ${j.source || ''} ${j.ai_summary || ''}`.toLowerCase().includes(q));
   }
+  if (FILTERS.hi) items = items.filter(j => parseScoreNum(j.ai_score) >= 8);
+  if (FILTERS.booking) items = items.filter(jobHasBooking);
+  if (FILTERS.dou) items = items.filter(j => j.source_type === 'DOU');
+  if (FILTERS.unscored) items = items.filter(isOutdatedJob);
 
   if (!items.length) {
-    box.innerHTML = `<div class="empty">У вкладці «${TAB === 'flow' ? 'Потік' : TAB === 'selected' ? 'Відібрані' : TAB === 'attention' ? 'Увага' : 'Подані'}» зараз порожньо.</div>`;
+    box.innerHTML = `<div class="empty">У вкладці «${TAB === 'flow' ? 'Потік' : TAB === 'selected' ? 'Відібрані' : TAB === 'attention' ? 'Увага' : 'Подані'}» за поточними фільтрами порожньо.</div>`;
     return;
   }
 
   const isAdmin = ROLE !== 'guest';
   const resumesMeta = (LAST_STATE && LAST_STATE.resumes) || { files: ['resume.pdf'], default: 'resume.pdf' };
   const hrStages = (LAST_STATE && LAST_STATE.hr_stages) || ['Подано', 'Очікую', 'Скринінг', 'Інтерв\'ю', 'Тестове', 'Офер', 'Відмова'];
+  const curProfVer = (LAST_STATE && LAST_STATE.profile_version) || '';
 
   box.innerHTML = items.map(j => {
     const jid = String(j.id);
@@ -634,23 +762,23 @@ function renderCards() {
     const stTag = isDou
       ? (j.status === 'sent' ? ['Подано', 'green'] : ['Готова до подачі (DOU)', 'green'])
       : (j.status === 'sent' ? ['Подано', 'green'] : ['Зовнішній сайт', 'blue']);
-    const hasBooking = j.has_booking || /бронюв/i.test(`${j.title || ''} ${j.ai_summary || ''} ${j.desc || ''}`);
+    const hasBooking = jobHasBooking(j);
     const fullText = (j.full_desc || j.desc || '').trim();
     const reqs = Array.isArray(j.ai_requirements) ? j.ai_requirements : [];
 
-    // Resume options for this card
+    const ageDays = daysSince(j.found_at);
+    const ageLabel = !j.found_at ? '' : (ageDays === 0 ? 'Сьогодні' : `${ageDays} дн.`);
+    const ageCls = ageDays >= 14 ? 'amber' : 'muted';
+    const isOldProf = TAB === 'selected' && curProfVer && j.profile_ver !== curProfVer;
+
     const resOpts = [...(resumesMeta.files || ['resume.pdf'])];
-    if (j.cv_tailored_file && !resOpts.includes(j.cv_tailored_file)) {
-      resOpts.unshift(j.cv_tailored_file);
-    }
+    if (j.cv_tailored_file && !resOpts.includes(j.cv_tailored_file)) resOpts.unshift(j.cv_tailored_file);
     const chosenRes = j.selected_resume || j.cv_tailored_file || resumesMeta.default || 'resume.pdf';
     const cvChanges = Array.isArray(j.cv_tailored_changes) ? j.cv_tailored_changes : [];
 
-    // Follow-up check for Sent tab
     const stage = j.hr_stage || 'Подано';
     const dSince = daysSince(j.applied_at || j.found_at);
     const needFollowup = (TAB === 'sent' && (stage === 'Подано' || stage === 'Очікую') && dSince >= 5);
-
     const openAttr = openDescIds.has(jid) ? ' open' : '';
 
     return `<div class="card" id="card_${esc(jid)}">
@@ -659,14 +787,16 @@ function renderCards() {
         <div class="card-title-wrap">
           <a class="card-title" href="${esc(link)}" target="_blank" rel="noopener">${esc(j.title || 'Без назви')}</a>
         </div>
-        ${j.ai_score ? `<span class="score-badge ${scCls}">${esc(j.ai_score)}</span>` : ''}
+        ${j.ai_score ? `<span class="score-badge ${scCls}">${esc(j.ai_score)}</span>` : `<span class="score-badge lo">Без оцінки</span>`}
       </div>
 
       <div class="tags">
         <span class="tag ${stTag[1]}">${stTag[0]}</span>
         <span class="tag">${esc(j.source || 'Джерело')}</span>
+        ${ageLabel ? `<span class="tag ${ageCls}">🕒 ${ageLabel}</span>` : ''}
         ${j.work_format ? `<span class="tag purple">${esc(j.work_format)}</span>` : ''}
         ${hasBooking ? `<span class="tag blue">🛡 Бронювання</span>` : ''}
+        ${isOldProf ? `<span class="tag amber">↻ Старий профіль</span>` : ''}
         ${j.cv_tailored_file ? `<span class="tag green">✨ CV адаптовано</span>` : (j.cv_tweak ? `<span class="tag amber">CV: варто підкрутити</span>` : `<span class="tag green">Резюме: OK</span>`)}
         ${needFollowup ? `<span class="tag amber">⏰ Follow-up (${dSince} дн.)</span>` : ''}
       </div>
@@ -674,7 +804,7 @@ function renderCards() {
       ${(j.ai_summary || reqs.length || j.ai_tips) ? `
       <div class="summary-box">
         <div class="box-lbl">Суть вакансії</div>
-        <div class="summary-txt">${esc(j.ai_summary || j.desc || 'Ще не проаналізовано — натисни «Перевірити потік».')}</div>
+        <div class="summary-txt">${esc(j.ai_summary || j.desc || 'Ще не проаналізовано — натисни «Оновити базу».')}</div>
         ${reqs.length ? `<ul class="req-list">${reqs.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
         ${j.ai_tips ? `<div class="tips-txt">💡 ${esc(j.ai_tips)}</div>` : ''}
       </div>` : ''}
@@ -722,10 +852,100 @@ function renderCards() {
           : `<button class="btn btn-cyan btn-main" onclick="fillExternalForm('${esc(jid)}')">⚡ Заповнити форму на Mac</button>
              <button class="btn btn-soft btn-half" onclick="openAndCopy('${esc(jid)}','${esc(link)}')">🔗 Відкрити + лист</button>
              <button class="btn btn-soft btn-half" onclick="updateJob('${esc(jid)}',{status:'sent'})">✅ Подано</button>`}
-        <button class="btn btn-danger btn-half" onclick="updateJob('${esc(jid)}',{status:'rejected'})">✕ Не підходить</button>
+        <button class="btn btn-danger btn-half" onclick="openRejectModal('${esc(jid)}')">✕ Не підходить</button>
       </div>` : '')}
     </div>`;
   }).join('');
+}
+
+function openRejectModal(id) {
+  PENDING_REJECT_ID = String(id);
+  const j = JOBS.find(x => String(x.id) === PENDING_REJECT_ID);
+  document.getElementById('rej_job_title').textContent = j ? (j.title || '') : '';
+  const inp = document.getElementById('rej_reason_in');
+  inp.value = '';
+  const chips = document.getElementById('reason_chips');
+  chips.innerHTML = QUICK_REASONS.map(r => `<button type="button" class="rchip" onclick="pickReasonChip(this)">${esc(r)}</button>`).join('');
+  openModal('reject_modal');
+}
+
+function pickReasonChip(btn) {
+  const inp = document.getElementById('rej_reason_in');
+  const txt = btn.textContent.trim();
+  const already = btn.classList.contains('picked');
+  document.querySelectorAll('#reason_chips .rchip').forEach(b => b.classList.remove('picked'));
+  if (already) {
+    inp.value = '';
+  } else {
+    btn.classList.add('picked');
+    inp.value = txt;
+  }
+}
+
+async function confirmReject(saveReason) {
+  if (!PENDING_REJECT_ID) { closeModal('reject_modal'); return; }
+  const jid = PENDING_REJECT_ID;
+  const reason = saveReason ? (document.getElementById('rej_reason_in').value || '').trim() : '';
+  PENDING_REJECT_ID = null;
+  closeModal('reject_modal');
+  const patch = { status: 'rejected' };
+  if (reason) patch.reject_reason = reason;
+  await updateJob(jid, patch, true);
+  toast(reason ? 'Відхилено й запамʼятано для ШІ ✓' : 'Відхилено ✓');
+  renderCards();
+  setTimeout(() => loadAll(false), 600);
+}
+
+function openRefreshModal() {
+  const { selected } = splitBuckets();
+  const outdatedCnt = selected.filter(isOutdatedJob).length;
+  const needEnrich = selected.filter(j => !(j.ai_summary || '').trim() || !j.page_enriched).length;
+  const box = document.getElementById('refresh_modal_body');
+  box.innerHTML = `
+    <div class="refresh-opt">
+      <div>
+        <div class="ro-title">🔗 Перевірити живі посилання і дублі</div>
+        <div class="ro-desc">Швидко (без ШІ) прибере закриті/404 вакансії та дублікати в базі. Подані не чіпає.</div>
+      </div>
+      <button class="btn btn-soft btn-sm" onclick="runCheckLinks()">Запустити</button>
+    </div>
+    <div class="refresh-opt">
+      <div>
+        <div class="ro-title">📄 Довантажити порожні описи (${needEnrich})</div>
+        <div class="ro-desc">Дотягне повний текст, формат роботи й бронювання для карток без опису.</div>
+      </div>
+      <button class="btn btn-soft btn-sm" onclick="runEnrich();closeModal('refresh_modal');">Запустити</button>
+    </div>
+    <div class="refresh-opt">
+      <div>
+        <div class="ro-title">🧠 Переоцінити застарілі / без оцінки (${outdatedCnt})</div>
+        <div class="ro-desc">Прожене через ШІ лише картки зі старим профілем або без балу (відсіє зайвий MilTech Sales тощо).</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="runReTriage('outdated', true)">Переоцінити</button>
+    </div>
+    <div class="refresh-opt">
+      <div>
+        <div class="ro-title">♻️ Повна переоцінка всіх активних (${selected.length}) + листи</div>
+        <div class="ro-desc">Оновить оцінки й перепише всі листи у «Відібраних» під новий живий стиль. «Подані» не чіпає.</div>
+      </div>
+      <button class="btn btn-cyan btn-sm" onclick="runReTriage('all', true)">Оновити всі</button>
+    </div>
+  `;
+  openModal('refresh_modal');
+}
+
+async function runCheckLinks() {
+  closeModal('refresh_modal');
+  const r = await apiPost('/api/check_links');
+  toast(r.already_queued ? 'Перевірка посилань уже в черзі' : '🔗 Перевірку живих посилань і дублів поставлено в чергу ✓');
+  setTimeout(() => loadAll(true), 800);
+}
+
+async function runReTriage(scope, rewriteLetters) {
+  closeModal('refresh_modal');
+  const r = await apiPost('/api/re_triage', { scope, rewrite_letters: rewriteLetters });
+  toast(r.already_queued ? 'Переоцінка вже у черзі' : '♻️ Переоцінку через ШІ поставлено в чергу ✓');
+  setTimeout(() => loadAll(true), 800);
 }
 
 async function saveLetter(id) {
@@ -832,6 +1052,13 @@ async function makeBackupNow() {
   toast('💾 Запит на ZIP-бекап додано в чергу ✓');
 }
 
+async function deleteFeedback(idx, clearAll = false) {
+  const r = await apiPost('/api/feedback/delete', clearAll ? { clear_all: true } : { idx });
+  if (LAST_STATE) LAST_STATE.reject_feedback = r.reject_feedback || [];
+  toast(clearAll ? 'Усі збережені причини очищено' : 'Причину видалено ✓');
+  openSettings();
+}
+
 async function clearQueueNow() { await apiPost('/api/queue/clear'); toast('Чергу очищено'); loadAll(true); }
 async function clearStaleNow() { await apiPost('/api/queue/clear_stale'); toast('Статус скинуто'); loadAll(true); }
 async function retryHistoryIdx(idx) {
@@ -886,7 +1113,6 @@ function updateTopStatus() {
   const logs = LAST_STATE.log || [];
   document.getElementById('log_strip').textContent = logs.length ? logs[logs.length - 1] : 'Лог порожній';
 
-  // Badge on Self-Improve button if followups exist
   const rep = LAST_STATE.self_report || {};
   const fCnt = (rep.followups || []).length;
   const impBtn = document.getElementById('btn_improve');
@@ -916,16 +1142,16 @@ function renderQueueModal() {
   const isAdmin = ROLE !== 'guest';
 
   const macTxt = mac.online ? `🟢 Онлайн (${esc(mac.last_seen)})` : `🟠 Офлайн (${esc(mac.last_seen || '—')})`;
-  const jblTxt = LAST_STATE.jooble_ok ? '🟢 Активний' : '🟠 Додай ключ у Render';
   const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
   const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
   const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
+  const profTxt = `v${esc(LAST_STATE.version || '5.11')} (${esc(LAST_STATE.profile_version || '')})`;
 
   let html = `<div class="status-grid">
-    <div class="stat-tile"><div class="k">Mac-курʼєр v5.0</div><div class="v">${macTxt}</div></div>
+    <div class="stat-tile"><div class="k">Mac-курʼєр</div><div class="v">${macTxt}</div></div>
     <div class="stat-tile"><div class="k">AI 2-й етап (без Chrome)</div><div class="v">${agyTxt}</div></div>
     <div class="stat-tile"><div class="k">Flash API (1 етап)</div><div class="v">${flsTxt}</div></div>
-    <div class="stat-tile"><div class="k">Jooble API (сканер)</div><div class="v">${jblTxt}</div></div>
+    <div class="stat-tile"><div class="k">Версія / Профіль</div><div class="v">${profTxt}</div></div>
     <div class="stat-tile" style="grid-column:1/-1;"><div class="k">Telegram-сповіщення</div><div class="v">${tgTxt}</div></div>
   </div>`;
 
@@ -1007,7 +1233,7 @@ function openImproveModal() {
 
   box.innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-      <span style="color:#94A3B8;font-size:12px;">Оновлено: ${esc(rep.generated_at)} · Хибних спрацювань: <b>${rep.false_positives_count || 0}</b></span>
+      <span style="color:#94A3B8;font-size:12px;">Оновлено: ${esc(rep.generated_at)} · Причин відмов: <b>${rep.reject_feedback_count || 0}</b> · Хибних: <b>${rep.false_positives_count || 0}</b></span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${isAdmin ? `<button class="btn btn-primary btn-sm" onclick="runSelfImprove(false)">🔄 Оновити</button>` : ''}
         ${isAdmin && LAST_STATE.tg_ok ? `<button class="btn btn-soft btn-sm" onclick="runSelfImprove(true)">📨 У Telegram</button>` : ''}
@@ -1023,14 +1249,36 @@ function openImproveModal() {
 function copyImproveReport() {
   const txt = ((LAST_STATE && LAST_STATE.self_report) || {}).copy_for_gemini || '';
   if (!txt) { toast('Звіт порожній'); return; }
-  navigator.clipboard.writeText(txt).then(() => toast('Звіт скопійовано — вставляй у чат Gemini ✓')).catch(() => toast('Помилка копіювання'));
+  navigator.clipboard.writeText(txt).then(() => toast('Звіт скопійовано ✓')).catch(() => toast('Помилка копіювання'));
 }
 
 function openSettings() {
   openModal('settings_modal');
   const box = document.getElementById('settings_modal_body');
   const resumes = ((LAST_STATE && LAST_STATE.resumes) || {}).files || ['resume.pdf'];
+  const fb = (LAST_STATE && LAST_STATE.reject_feedback) || [];
+  const isAdmin = ROLE !== 'guest';
+
+  const fbHtml = !fb.length
+    ? `<div style="font-size:12px;color:#94A3B8;">Поки немає збережених причин відхилень.</div>`
+    : fb.slice(0, 20).map((f, idx) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #1E293B;font-size:12px;">
+          <div style="min-width:0;">
+            <div style="color:#E2E8F0;font-weight:600;word-break:break-word;">[${esc((f.ws||'').toUpperCase())}] ${esc(f.title||'')}</div>
+            <div style="color:#FDE68A;">Причина: ${esc(f.reason||'')}</div>
+          </div>
+          ${isAdmin ? `<button class="btn btn-soft btn-sm" style="padding:3px 7px;" onclick="deleteFeedback(${idx},false)">✕</button>` : ''}
+        </div>
+      `).join('');
+
   box.innerHTML = `
+    <div class="summary-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+        <div class="box-lbl" style="margin:0;">🧠 Запамʼятовані причини відхилень (${fb.length})</div>
+        ${fb.length && isAdmin ? `<button class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px;" onclick="deleteFeedback(null,true)">Очистити всі</button>` : ''}
+      </div>
+      ${fbHtml}
+    </div>
     <div class="summary-box">
       <div class="box-lbl">📲 Telegram-сповіщення</div>
       <div class="summary-txt">Статус: <b>${LAST_STATE && LAST_STATE.tg_ok ? '🟢 Підключено' : '⚪ Не налаштовано (додай TELEGRAM_BOT_TOKEN та TELEGRAM_CHAT_ID у .env)'}</b></div>
@@ -1059,6 +1307,7 @@ function openRejected() {
         <a href="${esc(j.real_url || j.url)}" target="_blank" style="font-weight:700;word-break:break-word;">${esc(j.title)}</a>
         <span style="font-size:11px;color:#94A3B8;white-space:nowrap;">${esc(j.ai_score || '—')}</span>
       </div>
+      ${j.reject_reason ? `<div style="font-size:12px;color:#FDE68A;">Причина: ${esc(j.reject_reason)}</div>` : ''}
       <div style="font-size:12px;color:#CBD5E1;">${esc(j.ai_summary || '')}</div>
       ${ROLE !== 'guest' ? `<div><button class="btn btn-soft btn-sm" onclick="updateJob('${esc(j.id)}',{status:'${j.source_type === 'DOU' ? 'ready_to_send' : 'external_pending'}'});openRejected();">↩ Повернути у Відібрані</button></div>` : ''}
     </div>
@@ -1067,7 +1316,7 @@ function openRejected() {
 
 function openTinder() {
   const { selected, flow } = splitBuckets();
-  T_DECK = selected.length ? [...selected] : [...flow];
+  T_DECK = sortJobsList(selected.length ? selected : flow);
   T_UNDO = [];
   openModal('tinder_modal');
   renderTinder();
@@ -1146,8 +1395,9 @@ async function loadAll(forceRender = false) {
 
 document.getElementById('ws_miltech').classList.toggle('active', WS === 'miltech');
 document.getElementById('ws_agro').classList.toggle('active', WS === 'agro');
+document.getElementById('sort_sel').value = SORT_BY;
 loadAll(true);
-setInterval(() => loadAll(false), 4500);
+setInterval(() => loadAll(false), 5000);
 </script>
 </body>
 </html>

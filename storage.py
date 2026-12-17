@@ -241,3 +241,44 @@ def get_resumes_meta():
 
 def set_resumes_meta(meta):
     set_json("resumes_meta", meta or {"files": ["resume.pdf"], "default": "resume.pdf"}, mirror_local=False)
+
+
+def get_reject_feedback():
+    try:
+        items = get_json("reject_feedback", [])
+        return items if isinstance(items, list) else []
+    except Exception:
+        return []
+
+
+def add_reject_feedback(ws, job_id, title, reason, source="", ai_score=""):
+    reason = str(reason or "").strip()[:180]
+    if not reason:
+        return get_reject_feedback()
+    items = get_reject_feedback()
+    # Avoid duplicate entry for the same job_id
+    items = [x for x in items if not (isinstance(x, dict) and str(x.get("id")) == str(job_id) and x.get("ws") == ws)]
+    items.insert(0, {
+        "ws": ws,
+        "id": str(job_id),
+        "title": str(title or "")[:120],
+        "source": str(source or "")[:50],
+        "ai_score": str(ai_score or "")[:20],
+        "reason": reason,
+        "at": now_ymd_hm(),
+    })
+    if len(items) > 40:
+        items = items[:40]
+    set_json("reject_feedback", items, mirror_local=False)
+    return items
+
+
+def delete_reject_feedback(idx=None, clear_all=False):
+    if clear_all:
+        set_json("reject_feedback", [], mirror_local=False)
+        return []
+    items = get_reject_feedback()
+    if idx is not None and 0 <= idx < len(items):
+        items.pop(idx)
+        set_json("reject_feedback", items, mirror_local=False)
+    return items

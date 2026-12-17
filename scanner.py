@@ -712,3 +712,90 @@ def run_scan(workspace="miltech"):
     added = add_external_items(workspace, raw)
     now_str = storage.now_ymd_hm()
     return {"workspace": workspace, "scanned_raw": len(raw), "added": added, "by_source": by_source, "errors": errors, "time": now_str}
+
+
+CLOSED_MARKERS = (
+    "вакансію закрито", "вакансія в архіві", "вакансія неактивна",
+    "вакансію видалено", "вакансія вже закрита", "сторінку не знайдено",
+    "vacancy is closed", "job is no longer available", "position has been filled",
+    "no longer accepting applications", "this job has expired",
+    "sorry, we couldn't find anything here", "404 page not found",
+)
+
+
+def check_vacancy_alive(url, timeout=10):
+    """
+    Lightweight check whether a vacancy URL is still live or closed/404.
+    Never fails fatally; returns (alive: bool, reason: str).
+    """
+    if not url or not str(url).startswith("http"):
+        return True, ""
+    low_u = str(url).lower()
+    # Skip TG posts (always 200) and sites that block non-browser requests with 403
+    if "t.me/" in low_u:
+        return True, ""
+    try:
+        r = requests.get(url, headers=HEADERS, allow_redirects=True, timeout=timeout)
+        if r.status_code in (404, 410):
+            return False, f"HTTP {r.status_code} (сторінку видалено)"
+        if r.status_code in (401, 403, 429, 500, 502, 503):
+            # Anti-bot / rate limit -> treat as alive so we never delete valid vacancies
+            return True, ""
+        text_low = (r.text or "")[:25000].lower()
+        for m in CLOSED_MARKERS:
+            if m in text_low:
+                return False, f"Маркер на сторінці: «{m}»"
+        # DOU specific: redirected away from /vacancies/<id> to /jobs/
+        if "dou.ua/jobs/" in low_u and "/vacancies/" in low_u and "/vacancies/" not in (r.url or "").lower():
+            return False, "DOU перенаправив із вакансії на загальний список"
+        return True, ""
+    except Exception:
+        return True, ""
+
+
+def deduplicate_workspace_jobs(ws):
+    """
+    Removes duplicate active cards in the same workspace (by normalized URL or exact title+company).
+    NEVER touches sent / already_applied cards; prefers keeping sent > DOU > higher score > newer.
+    """
+    jobs = storage.get_json(f"jobs:{ws}", []) or []
+    if not jobs:
+        return 0
+
+    def _priority(j):
+        st = j.get("status") or ""
+        sent_w = 100 if st in ("sent", "already_applied") else (0 if st == "rejected" else 50)
+        dou_w = 10 if j.get("source_type") == "DOU" else 0
+        m = re.search(r"(\d+(?:\.\d+)?)\s*/\s*10", str(j.get("ai_score") or ""))
+        sc_w = float(m.group(1)) if m else 0.0
+        desc_w = 2 if (j.get("ai_summary") or "").strip() else 0
+        return (sent_w, dou_w, sc_w, desc_w, str(j.get("found_at") or ""))
+
+    ordered = sorted(range(len(jobs)), key=lambda i: _priority(jobs[i]), reverse=True)
+    seen_urls = set()
+    seen_titles = set()
+    drop_indices = set()
+
+    for idx in ordered:
+        j = jobs[idx]
+        st = j.get("status") or ""
+        u1 = norm_url(j.get("real_url") or j.get("url") or "")
+        tk = norm_title_key(j.get("title") or "")
+        is_dup = False
+        if u1 and u1 in seen_urls:
+            is_dup = True
+        elif len(tk) >= 16 and tk in seen_titles:
+            is_dup = True
+
+        if is_dup and st not in ("sent", "already_applied", "rejected"):
+            drop_indices.add(idx)
+        else:
+            if u1:
+                seen_urls.add(u1)
+            if len(tk) >= 16:
+                seen_titles.add(tk)
+
+    if drop_indices:
+        kept = [j for i, j in enumerate(jobs) if i not in drop_indices]
+        storage.set_json(f"jobs:{ws}", kept)
+    return len(drop_indices)
