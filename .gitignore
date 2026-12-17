@@ -1,0 +1,27 @@
+# Secrets & local credentials (NEVER commit or share!)
+.env
+.env.*
+!.env.example
+profile.json
+.drive_sync_v3_hashes.json
+
+# Browser profiles, logs & backups
+chrome_profile/
+backups/
+tailored_cvs/
+_drive_sync_out/
+debug_ai_last.txt
+*.log
+
+# Local state snapshots
+jobs_*.json
+seen_urls.json
+quota_state.json
+state_*.json
+
+# Python / macOS
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store

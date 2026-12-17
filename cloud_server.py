@@ -2,7 +2,7 @@ import base64, json, os, threading, time
 from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-import config, notifier, scanner, storage
+import config, cv_builder, notifier, scanner, storage
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UI_HTML = os.path.join(BASE_DIR, "ui_v5.html")
@@ -131,12 +131,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, code, ctype, data, extra_headers=None):
+        raw = data if isinstance(data, bytes) else data.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        self.wfile.write(raw)
 
     def _auth(self, require_admin=False):
         au = os.environ.get("ADMIN_USER", "miha")
@@ -215,6 +217,15 @@ class Handler(BaseHTTPRequestHandler):
                 "reject_feedback": storage.get_reject_feedback(),
             }
             self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
+        elif parsed.path == "/api/cv_html":
+            qs = parse_qs(parsed.query)
+            jid = (qs.get("id", [""])[0] or "").strip()
+            preview = (qs.get("preview", ["1"])[0] != "0")
+            jobs = storage.get_json(f"jobs:{ws}", [])
+            target = next((j for j in jobs if str(j.get("id")) == jid), None) if jid else None
+            cv_data = (target.get("cv_tailored_data") if target else None) or None
+            html_doc = cv_builder.render_cv_html(cv_data, config.MASTER_CV, preview=preview)
+            self._send(200, "text/html; charset=utf-8", html_doc, {"Cache-Control": "no-store"})
         elif parsed.path == "/api/cv_view":
             rel = (parse_qs(parsed.query).get("file", [""])[0] or "").strip().lstrip("/")
             if not rel or ".." in rel or not rel.lower().endswith(".pdf"):
@@ -315,8 +326,37 @@ class Handler(BaseHTTPRequestHandler):
             storage.push_task("ai_rewrite", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["ai_rewrite"])
             storage.append_log("⏳ Переписування листа додано в чергу.")
         elif parsed.path == "/api/tailor_cv":
-            storage.push_task("tailor_cv", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["tailor_cv"])
-            storage.append_log("✨ Генерацію адаптованого PDF-резюме додано в чергу для Mac.")
+            prompt_txt = str(body.get("prompt") or "").strip()[:600]
+            keep_cur = bool(body.get("keep_current", bool(prompt_txt)))
+            lbl = f"Правка CV: {prompt_txt[:28]}" if prompt_txt else config.TASK_LABELS["tailor_cv"]
+            storage.push_task(
+                "tailor_cv",
+                body.get("ws", ws),
+                {"id": body.get("id", ""), "prompt": prompt_txt, "keep_current": keep_cur},
+                label=lbl,
+            )
+            storage.append_log(f"✨ {'Правку CV за промптом' if prompt_txt else 'Генерацію адаптованого CV'} додано в чергу для Mac.")
+        elif parsed.path == "/api/cv_rollback":
+            w = body.get("ws", ws)
+            jid = str(body.get("id", ""))
+            ok_rb = False
+            with LOCK:
+                jobs = storage.get_json(f"jobs:{w}", [])
+                for j in jobs:
+                    if str(j.get("id")) == jid and j.get("cv_prev_data"):
+                        prev = j["cv_prev_data"]
+                        j["cv_prev_data"] = j.get("cv_tailored_data")
+                        j["cv_tailored_data"] = prev
+                        j["cv_rev"] = int(j.get("cv_rev") or 0) + 1
+                        j["cv_tailored_changes"] = ["↩ Повернуто попередню версію резюме"]
+                        ok_rb = True
+                        break
+                if ok_rb:
+                    storage.set_json(f"jobs:{w}", jobs)
+            if ok_rb:
+                storage.push_task("render_cv_pdf", w, {"id": jid}, label=config.TASK_LABELS["render_cv_pdf"])
+                storage.append_log("↩ Резюме відкочено до попередньої версії (PDF перезбирається на Mac).")
+            resp = {"ok": ok_rb}
         elif parsed.path == "/api/fill_form":
             storage.push_task("fill_form", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["fill_form"])
             storage.append_log("⚡ Автозаповнення зовнішньої форми додано в чергу для Mac.")

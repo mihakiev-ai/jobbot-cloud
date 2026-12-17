@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>JobBot v5.12 — MilTech &amp; Агро</title>
+<title>JobBot v5.13 — MilTech &amp; Агро</title>
 <style>
 :root {
   --bg: #0B1120;
@@ -349,6 +349,49 @@ details.desc-det summary {
 }
 .tinder-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
 
+
+/* Inline CV Studio (live preview + prompt fixer right on the card) */
+.cv-studio {
+  margin-top: 10px; padding: 10px;
+  background: #0B1120; border: 1px solid #334155; border-radius: 12px;
+}
+.cv-studio-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.cv-busy-banner {
+  background: #0C4A6E; border: 1px solid #0284C7; color: #E0F2FE;
+  border-radius: 9px; padding: 8px 10px; font-size: 12px; font-weight: 600;
+  margin-bottom: 8px; display: flex; align-items: center; gap: 7px;
+}
+.cv-frame-wrap {
+  width: 100%; border: 1px solid #334155; border-radius: 10px;
+  overflow: hidden; background: #0F172A; position: relative;
+}
+.cv-frame {
+  width: 100%; height: 640px; border: none; display: block; background: #0F172A;
+}
+.cv-prompt-box {
+  margin-top: 9px; display: flex; flex-direction: column; gap: 7px;
+}
+.cv-qchips { display: flex; flex-wrap: wrap; gap: 5px; }
+.cv-qchip {
+  border: 1px solid #334155; background: #161F31; color: #CBD5E1;
+  border-radius: 999px; padding: 4px 9px; font-size: 11.5px; font-weight: 600;
+  cursor: pointer;
+}
+.cv-qchip:hover { border-color: #60A5FA; color: #fff; }
+.cv-prompt-in {
+  width: 100%; min-height: 54px; resize: vertical;
+  background: #111827; border: 1px solid #334155; border-radius: 9px;
+  padding: 8px 10px; font-size: 12.5px; color: #F1F5F9; line-height: 1.4;
+}
+.cv-prompt-in:focus { outline: none; border-color: #3B82F6; }
+.cv-studio-btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 640px) {
+  .cv-frame { height: 470px; }
+}
+
 /* Empty state & toast */
 .empty {
   text-align: center; padding: 36px 16px; color: var(--muted);
@@ -557,6 +600,19 @@ let FILTERS = { hi: false, booking: false, dou: false, unscored: false };
 let T_DECK = [];
 let T_UNDO = [];
 let PENDING_REJECT_ID = null;
+let OPEN_CV_STUDIOS = new Set();
+let CV_PROMPT_DRAFTS = {};
+let LAST_IMPROVE_GEN_AT = '';
+
+const CV_QUICK_PROMPTS = [
+  { lbl: '🇬🇧 English', txt: 'Переклади все резюме на природну ділову англійську мову.' },
+  { lbl: '🇺🇦 Українська', txt: 'Переклади все резюме на живу ділову українську мову.' },
+  { lbl: '✂️ Коротше (1 стор.)', txt: 'Скороти тексти на 25%, щоб усе гарантовано і вільно вміщалось на 1 сторінку A4 без зайвих слів.' },
+  { lbl: '🧹 Прибрати воду', txt: 'Прибери всі загальні фрази і ШІ-штампи, зроби формулювання сухими, конкретними і практичними.' },
+  { lbl: '🎯 Акцент на операційку', txt: 'Підсиль акцент на операційному управлінні, антикризовому COO-досвіді (без згадки назви компанії Літай у summary), координації команди та процесах.' },
+  { lbl: '🚁 Акцент на БПЛА', txt: 'Підніми на перше місце досвід із важкими дронами, польову логістику, технічне обслуговування та ArduPilot.' },
+  { lbl: '🤖 Додати AI-автоматизації', txt: 'Яскравіше підсвіти, що я сам створюю дашборди та робочі автоматизації через AI.' },
+];
 
 const QUICK_REASONS = [
   'Немає такого досвіду',
@@ -583,12 +639,20 @@ function toast(msg) {
 
 async function apiPost(path, body = {}) {
   const sep = path.includes('?') ? '&' : '?';
-  const r = await fetch(`${path}${sep}ws=${encodeURIComponent(WS)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return r.json();
+  try {
+    const r = await fetch(`${path}${sep}ws=${encodeURIComponent(WS)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const txt = await r.text();
+    let data = {};
+    try { data = JSON.parse(txt || '{}'); } catch (e) { data = { ok: r.ok, error: txt.slice(0, 120) }; }
+    if (!r.ok && data.ok !== false) data.ok = false;
+    return data;
+  } catch (e) {
+    return { ok: false, error: 'Сервер тимчасово недоступний (перевір зʼєднання)' };
+  }
 }
 
 function openModal(id) { document.getElementById(id).classList.add('open'); }
@@ -711,7 +775,7 @@ function isOutdatedJob(j) {
 
 function renderCards() {
   const box = document.getElementById('cards');
-  if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') {
+  if (document.activeElement && box.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)) {
     return;
   }
   const openDescIds = new Set();
@@ -817,16 +881,54 @@ function renderCards() {
         <div class="desc-full">${esc(fullText)}</div>
       </details>` : ''}
 
-      ${TAB !== 'sent' && isAdmin ? `
+      ${TAB !== 'sent' && isAdmin ? (() => {
+        const cvOpen = OPEN_CV_STUDIOS.has(jid);
+        const cvTask = getCvTaskForJob(jid);
+        const hasLive = Boolean(j.cv_tailored_data);
+        const hasPrev = Boolean(j.cv_prev_data);
+        const rev = j.cv_rev || 0;
+        const draftVal = CV_PROMPT_DRAFTS[jid] || '';
+        const frameUrl = `/api/cv_html?ws=${encodeURIComponent(WS)}&id=${encodeURIComponent(jid)}&rev=${rev}&preview=1`;
+        const studioHtml = cvOpen ? `
+        <div class="cv-studio" id="cvstudio_${esc(jid)}">
+          <div class="cv-studio-head">
+            <span style="font-size:12px;font-weight:700;color:#93C5FD;">
+              📄 Передпоказ резюме ${hasLive ? `(адаптовано v${rev || 1})` : '(базовий шаблон — напиши промпт або натисни «Адаптувати»)'}
+            </span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-soft btn-sm" onclick="previewCV('${esc(jid)}')">↗ Відкрити PDF</button>
+              <button class="btn btn-soft btn-sm" onclick="toggleCvStudio('${esc(jid)}')">Згорнути ▲</button>
+            </div>
+          </div>
+          ${cvTask ? `<div class="cv-busy-banner">⏳ ${esc(cvTask)} (передпоказ оновиться сам)</div>` : ''}
+          ${(!hasLive && j.cv_tailored_file) ? `<div style="font-size:11.5px;color:#FDE68A;margin-bottom:7px;">ℹ️ Файл ${esc(j.cv_tailored_file.replace(/^resumes\//,''))} створено в старій версії. Напиши промпт нижче або натисни «🔄 Перезібрати», щоб редагувати прямо тут.</div>` : ''}
+          <div class="cv-frame-wrap">
+            <iframe class="cv-frame" id="cvframe_${esc(jid)}" src="${frameUrl}" loading="lazy"></iframe>
+          </div>
+          <div class="cv-prompt-box">
+            <div style="font-size:11.5px;color:#94A3B8;font-weight:700;">✍️ Поправити резюме промптом (ШІ змінить поточну версію і перезбере PDF):</div>
+            <div class="cv-qchips">
+              ${CV_QUICK_PROMPTS.map((qp, qi) => `<button type="button" class="cv-qchip" onclick="applyQuickCvPrompt('${esc(jid)}', ${qi})">${esc(qp.lbl)}</button>`).join('')}
+            </div>
+            <textarea class="cv-prompt-in" id="cvp_${esc(jid)}" placeholder="Наприклад: прибери воду в summary, переклади англійською, підніми досвід із дронами та кризовим COO..." oninput="CV_PROMPT_DRAFTS['${esc(jid)}']=this.value">${esc(draftVal)}</textarea>
+            <div class="cv-studio-btns">
+              <button class="btn btn-primary btn-sm" ${cvTask ? 'disabled' : ''} onclick="submitCvPrompt('${esc(jid)}', true)">✨ Застосувати правку</button>
+              <button class="btn btn-soft btn-sm" ${cvTask ? 'disabled' : ''} onclick="submitCvPrompt('${esc(jid)}', false)">🔄 Перезібрати з нуля</button>
+              ${hasPrev ? `<button class="btn btn-soft btn-sm" ${cvTask ? 'disabled' : ''} onclick="rollbackCV('${esc(jid)}')">↩ Відкотити</button>` : ''}
+            </div>
+          </div>
+        </div>` : '';
+        return `
       <div class="cv-strip">
         <span style="font-size:12px;color:#94A3B8;font-weight:700;">📎 Резюме:</span>
         <select class="cv-select" id="cvsel_${esc(jid)}" onchange="updateJob('${esc(jid)}',{selected_resume:this.value})">
           ${resOpts.map(f => `<option value="${esc(f)}" ${f === chosenRes ? 'selected' : ''}>${esc(f.replace(/^resumes\//,''))}</option>`).join('')}
         </select>
-        <button class="btn btn-soft btn-sm" onclick="previewCV('${esc(jid)}')" title="Відкрити PDF у новій вкладці">👁 Переглянути</button>
-        <button class="btn btn-soft btn-sm" onclick="tailorCV('${esc(jid)}')">✨ Адаптувати CV</button>
+        <button class="btn btn-cyan btn-sm" onclick="toggleCvStudio('${esc(jid)}')">${cvOpen ? '▲ Сховати CV' : '👁 Передпоказ і правки'}</button>
+        <button class="btn btn-soft btn-sm" ${cvTask ? 'disabled' : ''} onclick="tailorCV('${esc(jid)}')">${cvTask ? '⏳ Генерує...' : '✨ Адаптувати CV'}</button>
         ${cvChanges.length ? `<ul class="cv-changes">${cvChanges.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-      </div>` : ''}
+      </div>${studioHtml}`;
+      })() : ''}
 
       ${(TAB === 'selected' || TAB === 'attention' || j.letter) ? `
       <div class="letter-head">
@@ -1000,6 +1102,38 @@ async function rewriteJob(id) {
   setTimeout(() => loadAll(true), 800);
 }
 
+function getCvTaskForJob(jid) {
+  if (!LAST_STATE) return '';
+  const act = LAST_STATE.active_task;
+  if (act && !act.stale && (act.type === 'tailor_cv' || act.type === 'render_cv_pdf')) {
+    const pid = String((act.payload || {}).id || '');
+    if (pid === String(jid) || (act.label && act.label.includes(String(jid)))) {
+      return act.step || act.label || 'Працюю над резюме...';
+    }
+  }
+  const q = LAST_STATE.queue || [];
+  const hit = q.find(t => (t.type === 'tailor_cv' || t.type === 'render_cv_pdf') && String((t.payload || {}).id || '') === String(jid));
+  if (hit) return 'У черзі на Mac...';
+  return '';
+}
+
+function toggleCvStudio(id) {
+  id = String(id);
+  if (OPEN_CV_STUDIOS.has(id)) OPEN_CV_STUDIOS.delete(id);
+  else OPEN_CV_STUDIOS.add(id);
+  renderCards();
+}
+
+function applyQuickCvPrompt(id, idx) {
+  const qp = CV_QUICK_PROMPTS[idx];
+  if (!qp) return;
+  const ta = document.getElementById('cvp_' + id);
+  const cur = ((ta ? ta.value : CV_PROMPT_DRAFTS[id]) || '').trim();
+  const next = cur ? (cur + ' ' + qp.txt) : qp.txt;
+  CV_PROMPT_DRAFTS[id] = next;
+  if (ta) { ta.value = next; ta.focus(); }
+}
+
 function previewCV(id) {
   const sel = document.getElementById('cvsel_' + id);
   const j = JOBS.find(x => String(x.id) === String(id)) || {};
@@ -1008,9 +1142,40 @@ function previewCV(id) {
 }
 
 async function tailorCV(id) {
-  await apiPost('/api/tailor_cv', { id, ws: WS });
-  toast('✨ Генерацію адаптованого PDF-резюме поставлено в чергу...');
-  setTimeout(() => loadAll(true), 800);
+  id = String(id);
+  OPEN_CV_STUDIOS.add(id);
+  renderCards();
+  const r = await apiPost('/api/tailor_cv', { id, ws: WS, keep_current: false });
+  if (r.ok === false) { toast('❌ ' + (r.error || 'Помилка запиту')); return; }
+  toast('✨ Генерую CV — передпоказ зʼявиться прямо тут...');
+  setTimeout(() => loadAll(true), 700);
+}
+
+async function submitCvPrompt(id, keepCurrent) {
+  id = String(id);
+  const ta = document.getElementById('cvp_' + id);
+  const promptTxt = ((ta ? ta.value : CV_PROMPT_DRAFTS[id]) || '').trim();
+  if (keepCurrent && !promptTxt) {
+    toast('Напиши, що саме поправити, або обери швидкий чіп вище');
+    if (ta) ta.focus();
+    return;
+  }
+  OPEN_CV_STUDIOS.add(id);
+  const r = await apiPost('/api/tailor_cv', { id, ws: WS, prompt: promptTxt, keep_current: keepCurrent });
+  if (r.ok === false) { toast('❌ ' + (r.error || 'Помилка запиту')); return; }
+  CV_PROMPT_DRAFTS[id] = '';
+  if (ta) ta.value = '';
+  toast(promptTxt ? '✨ Правку CV поставлено в чергу — передпоказ оновиться сам' : '🔄 Перезбираю CV з нуля...');
+  renderCards();
+  setTimeout(() => loadAll(true), 700);
+}
+
+async function rollbackCV(id) {
+  id = String(id);
+  const r = await apiPost('/api/cv_rollback', { id, ws: WS });
+  if (!r.ok) { toast('Немає попередньої версії для відкату'); return; }
+  toast('↩ Повернуто попередню версію (PDF перезбирається)...');
+  setTimeout(() => loadAll(true), 600);
 }
 
 async function fillExternalForm(id) {
@@ -1045,8 +1210,13 @@ async function runGoogleDiscover() {
 
 async function runSelfImprove(sendTg = false) {
   const r = await apiPost('/api/self_improve', { send_telegram: sendTg });
-  toast(r.already_queued ? 'Аудит вже в черзі' : '🧠 Запущено Self-Check + Self-Improve аудит...');
-  loadAll(true);
+  if (r.ok === false) {
+    toast('❌ ' + (r.error || 'Не вдалося запустити аудит'));
+    return;
+  }
+  toast(r.already_queued ? '⏳ Аудит уже виконується або в черзі...' : '🧠 Аудит запущено — оновиться автоматично за ~10–20с');
+  await loadAll(true);
+  renderImproveModal();
 }
 
 async function testTelegram() {
@@ -1152,7 +1322,7 @@ function renderQueueModal() {
   const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
   const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
   const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
-  const profTxt = `v${esc(LAST_STATE.version || '5.12')} (${esc(LAST_STATE.profile_version || '')})`;
+  const profTxt = `v${esc(LAST_STATE.version || '5.13')} (${esc(LAST_STATE.profile_version || '')})`;
 
   let html = `<div class="status-grid">
     <div class="stat-tile"><div class="k">Mac-курʼєр</div><div class="v">${macTxt}</div></div>
@@ -1237,14 +1407,40 @@ function renderQueueModal() {
 
 function openImproveModal() {
   openModal('improve_modal');
-  const rep = (LAST_STATE && LAST_STATE.self_report) || {};
+  renderImproveModal();
+}
+
+function renderImproveModal() {
   const box = document.getElementById('improve_modal_body');
+  if (!box || !LAST_STATE) return;
+  const rep = LAST_STATE.self_report || {};
+  const mac = LAST_STATE.mac || {};
+  const act = LAST_STATE.active_task || null;
+  const q = LAST_STATE.queue || [];
   const isAdmin = ROLE !== 'guest';
 
+  const isRunning = Boolean(act && !act.stale && act.type === 'self_improve');
+  const isQueued = q.some(t => t.type === 'self_improve');
+  const isBusy = isRunning || isQueued;
+
+  let banner = '';
+  if (isRunning) {
+    banner = `<div class="cv-busy-banner">⏳ ${esc(act.step || 'Виконую аудит на Mac...')} (оновиться автоматично)</div>`;
+  } else if (isQueued) {
+    banner = `<div class="cv-busy-banner">⏳ Аудит у черзі на Mac${mac.online ? '' : ' — чекає, поки Mac вийде онлайн'}...</div>`;
+  } else if (!mac.online) {
+    banner = `<div style="background:#451A03;border:1px solid #D97706;color:#FDE68A;border-radius:9px;padding:8px 10px;font-size:12px;">🟠 Mac-курʼєр зараз офлайн — кнопка «Оновити» поставить аудит у чергу до його запуску.</div>`;
+  } else {
+    const lastSi = (LAST_STATE.history || []).find(h => h.type === 'self_improve');
+    if (lastSi && lastSi.status === 'error') {
+      banner = `<div style="background:#450A0A;border:1px solid #DC2626;color:#FCA5A5;border-radius:9px;padding:8px 10px;font-size:12px;">❌ Останній аудит завершився помилкою (${esc(lastSi.finished_at || '')}): ${esc(lastSi.message || '')}</div>`;
+    }
+  }
+
   if (!rep.generated_at) {
-    box.innerHTML = `<div class="empty">
+    box.innerHTML = `${banner}<div class="empty">
       Щоденний аудит ще не запускався (автоматично щодня о 21:00).<br><br>
-      ${isAdmin ? `<button class="btn btn-primary" onclick="runSelfImprove(false)">🧠 Запустити аудит зараз</button>` : ''}
+      ${isAdmin ? `<button class="btn btn-primary" ${isBusy ? 'disabled' : ''} onclick="runSelfImprove(false)">${isBusy ? '⏳ Оновлюється...' : '🧠 Запустити аудит зараз'}</button>` : ''}
     </div>`;
     return;
   }
@@ -1253,12 +1449,13 @@ function openImproveModal() {
   const sugg = (rep.suggestions || []).map(s => `<li>${esc(s)}</li>`).join('');
   const fups = (rep.followups || []).map(f => `<li><b>${esc(f.title)}</b> — ${f.days} дн. (${esc(f.stage)})</li>`).join('');
 
-  box.innerHTML = `
+  const html = `
+    ${banner}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-      <span style="color:#94A3B8;font-size:12px;">Оновлено: ${esc(rep.generated_at)} · Причин відмов: <b>${rep.reject_feedback_count || 0}</b> · Хибних: <b>${rep.false_positives_count || 0}</b></span>
+      <span style="color:#94A3B8;font-size:12px;">Оновлено: <b>${esc(rep.generated_at)}</b> · Причин відмов: <b>${rep.reject_feedback_count || 0}</b> · Хибних: <b>${rep.false_positives_count || 0}</b></span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        ${isAdmin ? `<button class="btn btn-primary btn-sm" onclick="runSelfImprove(false)">🔄 Оновити</button>` : ''}
-        ${isAdmin && LAST_STATE.tg_ok ? `<button class="btn btn-soft btn-sm" onclick="runSelfImprove(true)">📨 У Telegram</button>` : ''}
+        ${isAdmin ? `<button class="btn btn-primary btn-sm" ${isBusy ? 'disabled' : ''} onclick="runSelfImprove(false)">${isBusy ? '⏳ Оновлюється...' : '🔄 Оновити'}</button>` : ''}
+        ${isAdmin && LAST_STATE.tg_ok ? `<button class="btn btn-soft btn-sm" ${isBusy ? 'disabled' : ''} onclick="runSelfImprove(true)">📨 У Telegram</button>` : ''}
         <button class="btn btn-cyan btn-sm" onclick="copyImproveReport()">📋 Скопіювати для Gemini</button>
       </div>
     </div>
@@ -1266,6 +1463,9 @@ function openImproveModal() {
     <div class="summary-box"><div class="box-lbl">🚀 Self-Improve — пропозиції з покращення</div><ul class="req-list">${sugg || '<li>Поки немає пропозицій</li>'}</ul></div>
     ${fups ? `<div class="summary-box"><div class="box-lbl">⏰ Нагадування написати Follow-up (5+ днів)</div><ul class="req-list">${fups}</ul></div>` : ''}
   `;
+  if (box.dataset.lastHtml === html) return;
+  box.dataset.lastHtml = html;
+  box.innerHTML = html;
 }
 
 function copyImproveReport() {
@@ -1400,17 +1600,32 @@ async function loadAll(forceRender = false) {
     const r = await fetch(`/api/state?ws=${encodeURIComponent(WS)}`, { cache: 'no-store' });
     if (!r.ok) return;
     const data = await r.json();
+    const prevTaskKey = LAST_STATE && LAST_STATE.active_task ? `${LAST_STATE.active_task.id}:${LAST_STATE.active_task.step}` : '';
+    const nextTaskKey = data.active_task ? `${data.active_task.id}:${data.active_task.step}` : '';
+    const prevQKey = JSON.stringify((LAST_STATE && LAST_STATE.queue) || []);
+    const nextQKey = JSON.stringify(data.queue || []);
+    const prevSig = JSON.stringify(JOBS);
+
+    const newRepGen = (data.self_report || {}).generated_at || '';
+    if (LAST_IMPROVE_GEN_AT && newRepGen && newRepGen !== LAST_IMPROVE_GEN_AT) {
+      toast('✅ Поради (Self-Improve) оновлено!');
+    }
+    if (newRepGen) LAST_IMPROVE_GEN_AT = newRepGen;
+
     LAST_STATE = data;
     ROLE = data.role || 'admin';
     document.getElementById('admin_toolbar').style.display = ROLE === 'guest' ? 'none' : 'flex';
-    const prevSig = JSON.stringify(JOBS);
     JOBS = data.jobs || [];
     updateTopStatus();
-    if (forceRender || prevSig !== JSON.stringify(JOBS)) {
+    const cvTaskChanged = OPEN_CV_STUDIOS.size > 0 && (prevTaskKey !== nextTaskKey || prevQKey !== nextQKey);
+    if (forceRender || prevSig !== JSON.stringify(JOBS) || cvTaskChanged) {
       renderCards();
     }
     if (document.getElementById('queue_modal').classList.contains('open')) {
       renderQueueModal();
+    }
+    if (document.getElementById('improve_modal').classList.contains('open')) {
+      renderImproveModal();
     }
   } catch (e) {}
 }
