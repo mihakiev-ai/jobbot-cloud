@@ -215,6 +215,39 @@ class Handler(BaseHTTPRequestHandler):
                 "reject_feedback": storage.get_reject_feedback(),
             }
             self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
+        elif parsed.path == "/api/cv_view":
+            rel = (parse_qs(parsed.query).get("file", [""])[0] or "").strip().lstrip("/")
+            if not rel or ".." in rel or not rel.lower().endswith(".pdf"):
+                self._send(400, "text/plain; charset=utf-8", "Некоректне ім'я PDF файлу")
+                return
+            pdf_bytes = None
+            b64 = storage.get_cv_blob(rel)
+            if b64:
+                try:
+                    pdf_bytes = base64.b64decode(b64)
+                except Exception:
+                    pdf_bytes = None
+            if not pdf_bytes:
+                local_p = os.path.join(BASE_DIR, rel)
+                if os.path.isfile(local_p):
+                    pdf_bytes = open(local_p, "rb").read()
+            if not pdf_bytes:
+                self._send(
+                    404,
+                    "text/html; charset=utf-8",
+                    "<html><body style='background:#0B1120;color:#F1F5F9;font-family:sans-serif;padding:24px;'>"
+                    "<h3>PDF ще не синхронізовано з Mac</h3>"
+                    "<p>Зачекай кілька секунд після запуску Mac-кур'єра або натисни «✨ Адаптувати CV» ще раз — файл одразу з'явиться тут для перегляду.</p>"
+                    "</body></html>",
+                )
+                return
+            fname = os.path.basename(rel)
+            self._send(
+                200,
+                "application/pdf",
+                pdf_bytes,
+                {"Content-Disposition": f'inline; filename="{fname}"', "Cache-Control": "no-store"},
+            )
         elif parsed.path == "/api/download_audit":
             jobs = storage.get_json(f"jobs:{ws}", [])
             out = [

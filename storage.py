@@ -282,3 +282,32 @@ def delete_reject_feedback(idx=None, clear_all=False):
         items.pop(idx)
         set_json("reject_feedback", items, mirror_local=False)
     return items
+
+
+def _cv_key(rel_path):
+    clean = str(rel_path or "").strip().lstrip("/").replace("\\", "/")
+    return f"cv_blob:{clean}"
+
+
+def save_cv_blob(rel_path, b64_str):
+    if not rel_path or not b64_str:
+        return
+    key = _cv_key(rel_path)
+    if is_remote():
+        # Store with 30-day TTL or plain SET in Upstash
+        _cmd(["SET", f"jobbot:{key}", b64_str])
+    else:
+        p = _local_path(key.replace("/", "_"))
+        open(p, "w", encoding="utf-8").write(b64_str)
+
+
+def get_cv_blob(rel_path):
+    if not rel_path:
+        return None
+    key = _cv_key(rel_path)
+    if is_remote():
+        return _cmd(["GET", f"jobbot:{key}"])
+    p = _local_path(key.replace("/", "_"))
+    if os.path.exists(p):
+        return open(p, "r", encoding="utf-8").read()
+    return None

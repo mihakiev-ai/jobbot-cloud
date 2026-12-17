@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>JobBot v5.11 — MilTech &amp; Агро</title>
+<title>JobBot v5.12 — MilTech &amp; Агро</title>
 <style>
 :root {
   --bg: #0B1120;
@@ -618,11 +618,10 @@ function jobHasBooking(j) {
 function smartRank(j) {
   const sc = parseScoreNum(j.ai_score);
   const bookingBonus = jobHasBooking(j) ? 1.0 : 0;
-  const douBonus = j.source_type === 'DOU' ? 0.5 : 0;
   const age = daysSince(j.found_at);
   const agePenalty = (age >= 25 ? 2.0 : (age >= 14 ? 1.0 : 0));
   const summaryBonus = (j.ai_summary || '').trim() ? 0.2 : -1.5;
-  return sc + bookingBonus + douBonus + summaryBonus - agePenalty;
+  return sc + bookingBonus + summaryBonus - agePenalty;
 }
 
 function sortJobsList(list) {
@@ -821,9 +820,10 @@ function renderCards() {
       ${TAB !== 'sent' && isAdmin ? `
       <div class="cv-strip">
         <span style="font-size:12px;color:#94A3B8;font-weight:700;">📎 Резюме:</span>
-        <select class="cv-select" onchange="updateJob('${esc(jid)}',{selected_resume:this.value})">
+        <select class="cv-select" id="cvsel_${esc(jid)}" onchange="updateJob('${esc(jid)}',{selected_resume:this.value})">
           ${resOpts.map(f => `<option value="${esc(f)}" ${f === chosenRes ? 'selected' : ''}>${esc(f.replace(/^resumes\//,''))}</option>`).join('')}
         </select>
+        <button class="btn btn-soft btn-sm" onclick="previewCV('${esc(jid)}')" title="Відкрити PDF у новій вкладці">👁 Переглянути</button>
         <button class="btn btn-soft btn-sm" onclick="tailorCV('${esc(jid)}')">✨ Адаптувати CV</button>
         ${cvChanges.length ? `<ul class="cv-changes">${cvChanges.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       </div>` : ''}
@@ -1000,6 +1000,13 @@ async function rewriteJob(id) {
   setTimeout(() => loadAll(true), 800);
 }
 
+function previewCV(id) {
+  const sel = document.getElementById('cvsel_' + id);
+  const j = JOBS.find(x => String(x.id) === String(id)) || {};
+  const file = (sel && sel.value) || j.selected_resume || j.cv_tailored_file || 'resume.pdf';
+  window.open(`/api/cv_view?file=${encodeURIComponent(file)}`, '_blank', 'noopener');
+}
+
 async function tailorCV(id) {
   await apiPost('/api/tailor_cv', { id, ws: WS });
   toast('✨ Генерацію адаптованого PDF-резюме поставлено в чергу...');
@@ -1145,7 +1152,7 @@ function renderQueueModal() {
   const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
   const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
   const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
-  const profTxt = `v${esc(LAST_STATE.version || '5.11')} (${esc(LAST_STATE.profile_version || '')})`;
+  const profTxt = `v${esc(LAST_STATE.version || '5.12')} (${esc(LAST_STATE.profile_version || '')})`;
 
   let html = `<div class="status-grid">
     <div class="stat-tile"><div class="k">Mac-курʼєр</div><div class="v">${macTxt}</div></div>
@@ -1159,6 +1166,21 @@ function renderQueueModal() {
     html += `<div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-soft btn-sm" onclick="toggleWebPause()">${wp ? '▶️ Відновити AI' : '⏸ Поставити AI на паузу'}</button>
       <button class="btn btn-cyan btn-sm" onclick="runGoogleDiscover()">🌐 Google-пошук (${WS.toUpperCase()})</button>
+    </div>`;
+  }
+
+  const scanRepAll = ((LAST_STATE.quota || {}).last_scan_report) || {};
+  const scanRepWs = scanRepAll[WS] || null;
+  if (scanRepWs && scanRepWs.by_source) {
+    const srcEntries = Object.entries(scanRepWs.by_source)
+      .map(([k, v]) => `<span class="tag ${v > 0 ? 'green' : 'amber'}">${esc(k)}: ${v}</span>`)
+      .join(' ');
+    html += `<div style="background:#1E293B;padding:11px;border-radius:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+        <b>📡 Останній скан джерел (${esc(WS.toUpperCase())})</b>
+        <span style="color:#94A3B8;font-size:11px;">${esc(scanRepWs.time || '')} · нових: +${scanRepWs.added || 0}</span>
+      </div>
+      <div class="tags" style="margin-top:0;">${srcEntries}</div>
     </div>`;
   }
 

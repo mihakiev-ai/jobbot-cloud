@@ -404,10 +404,11 @@ def scan_dou_deftech():
 def scan_lobbyx():
     items, seen_u = [], set()
     urls = (
-        "https://thelobbyx.com/category/simple/miltech/",
-        "https://thelobbyx.com/digest/current-vacancies/",
+        ("https://thelobbyx.com/category/simple/miltech/", False),
+        ("https://thelobbyx.com/category/simple/defense-tech/", False),
+        ("https://thelobbyx.com/digest/current-vacancies/", True),
     )
-    for url in urls:
+    for url, need_kw in urls:
         try:
             soup = fetch_soup(url, timeout=12)
             for a in soup.select("a[href*='/tor/']"):
@@ -415,13 +416,13 @@ def scan_lobbyx():
                 title = a.get_text(" ", strip=True)
                 if len(title) < 6 or "всі вакансії" in title.lower():
                     continue
+                if need_kw and not any(k in title.lower() for k in MILTECH_TG_KEYWORDS + ("операційн", "проєкт", "проект", "менеджер", "manager", "operations")):
+                    continue
                 full_u = urllib.parse.urljoin("https://thelobbyx.com", href)
                 if full_u in seen_u:
                     continue
                 seen_u.add(full_u)
                 items.append({"source": "Lobby X", "source_type": "EXTERNAL", "title": title[:150], "url": full_u, "desc": ""})
-            if items:
-                break
         except Exception:
             continue
     return items
@@ -429,17 +430,90 @@ def scan_lobbyx():
 
 def scan_djinni_miltech():
     items, seen_u = [], set()
-    for kw in ("miltech", "defense", "uav"):
+    urls = (
+        "https://djinni.co/jobs/?keywords=miltech",
+        "https://djinni.co/jobs/?keywords=defense",
+        "https://djinni.co/jobs/?keywords=uav",
+        "https://djinni.co/jobs/?keywords=drone",
+        "https://djinni.co/jobs/?primary_keyword=Project+Manager&keywords=miltech",
+        "https://djinni.co/jobs/?primary_keyword=Project+Manager&keywords=defense",
+        "https://djinni.co/jobs/?primary_keyword=Project+Manager&keywords=hardware",
+        "https://djinni.co/jobs/?primary_keyword=Operations&keywords=defense",
+        "https://djinni.co/jobs/?primary_keyword=Operations&keywords=miltech",
+        "https://djinni.co/jobs/?primary_keyword=Operations&region=UKR",
+    )
+    for url in urls:
         try:
-            for a in fetch_soup(f"https://djinni.co/jobs/?keywords={kw}", timeout=12).select("a.job-item__title-link, a[href*='/jobs/']"):
-                href = a.get("href", "")
-                if not re.search(r"/jobs/\d+", href):
-                    continue
-                u = urllib.parse.urljoin("https://djinni.co", href)
+            soup = fetch_soup(url, timeout=12)
+            for card in soup.select("li.mb-4, div.job-list-item, article") or [soup]:
+                links = card.select("a.job-item__title-link, a[href*='/jobs/']")
+                for a in links:
+                    href = a.get("href", "")
+                    if not re.search(r"/jobs/\d+", href):
+                        continue
+                    u = urllib.parse.urljoin("https://djinni.co", href)
+                    if u in seen_u:
+                        continue
+                    title = a.get_text(" ", strip=True)
+                    if len(title) < 4:
+                        continue
+                    comp_el = card.select_one("a[href*='/jobs/company-'], span.text-muted")
+                    comp = comp_el.get_text(" ", strip=True) if comp_el else ""
+                    if comp and comp.lower() not in title.lower() and len(comp) < 45:
+                        title = f"{title} в {comp}"
+                    seen_u.add(u)
+                    items.append({"source": "Djinni", "source_type": "EXTERNAL", "title": title[:150], "url": u, "desc": ""})
+        except Exception:
+            continue
+    return items
+
+
+def scan_robota_ua_miltech():
+    items, seen_u = [], set()
+    kws = [
+        "бпла", "дрон", "uav", "miltech", "defense", "оборон",
+        "операційний менеджер виробництво", "проєктний менеджер виробництво",
+        "керівник напрямку виробництво", "project manager hardware",
+    ]
+    mgr_allow = (
+        "менеджер", "керівник", "директор", "начальник", "координатор", "лідер",
+        "операційн", "проєкт", "проект", "manager", "head", "lead", "director",
+        "coo", "operations", "project", "program", "bdm", "partnership", "бпла", "дрон", "uav", "miltech", "defense",
+    )
+    for kw in kws:
+        try:
+            r = requests.get(
+                "https://api.rabota.ua/vacancy/search",
+                params={"keyWords": kw, "cityId": 1, "count": 20},
+                headers=HEADERS,
+                timeout=10,
+            )
+            if r.status_code != 200:
+                continue
+            for doc in r.json().get("documents", []):
+                u = f"https://robota.ua/company{doc.get('notebookId', 0)}/vacancy{doc.get('id')}"
                 if u in seen_u:
                     continue
+                comp = (doc.get("companyName") or "").strip()
+                if "droneua" in comp.lower():
+                    continue
+                name = (doc.get("name") or "").strip()
+                full_title = f"{name} в {comp}".strip() if comp else name
+                low_t = full_title.lower()
+                if is_noise(full_title, "miltech"):
+                    continue
+                if "виробництво" in kw and not any(w in low_t for w in ("операційн", "проєкт", "проект", "керівник", "operations", "project", "coo", "директор")):
+                    continue
+                if not any(w in low_t for w in mgr_allow):
+                    continue
                 seen_u.add(u)
-                items.append({"source": "Djinni", "source_type": "EXTERNAL", "title": a.get_text(" ", strip=True), "url": u, "desc": ""})
+                items.append({
+                    "source": "Robota.ua",
+                    "source_type": "EXTERNAL",
+                    "title": full_title[:150],
+                    "url": u,
+                    "desc": (doc.get("shortDescription") or "")[:900],
+                })
         except Exception:
             continue
     return items
@@ -686,10 +760,14 @@ def run_scan(workspace="miltech"):
     if workspace == "miltech":
         tasks = [
             ("DOU DefTech", scan_dou_deftech),
+            ("Djinni", scan_djinni_miltech),
             ("Lobby X", scan_lobbyx),
             ("TG MilTech", scan_telegram_miltech),
-            ("Djinni", scan_djinni_miltech),
-            ("Work.ua", lambda: scan_work_ua(["бпла", "miltech"])),
+            ("Robota.ua", scan_robota_ua_miltech),
+            ("Work.ua", lambda: scan_work_ua([
+                "бпла", "дрон", "uav", "miltech", "defense", "оборон",
+                "операційний менеджер виробництво", "проєктний менеджер виробництво",
+            ])),
         ]
     else:
         tasks = [
