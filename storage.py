@@ -1,9 +1,22 @@
-import json, os, time
+import json, os, threading, time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
+from requests.adapters import HTTPAdapter
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_TLS = threading.local()
+
+
+def _session():
+    s = getattr(_TLS, "session", None)
+    if s is None:
+        s = requests.Session()
+        adapter = HTTPAdapter(pool_connections=8, pool_maxsize=16)
+        s.mount("https://", adapter)
+        s.mount("http://", adapter)
+        _TLS.session = s
+    return s
 
 
 def now_kyiv():
@@ -54,7 +67,7 @@ def is_remote():
 
 def _cmd(args, timeout=12):
     u, t = _creds()
-    r = requests.post(u, headers={"Authorization": f"Bearer {t}"}, json=args, timeout=timeout)
+    r = _session().post(u, headers={"Authorization": f"Bearer {t}"}, json=args, timeout=timeout)
     r.raise_for_status()
     return r.json().get("result")
 
@@ -89,6 +102,28 @@ def get_json(key, default):
         return json.load(f)
 
 
+def mget_json(keys_defaults):
+    """Fetches multiple string JSON keys in 1 single Redis MGET roundtrip."""
+    keys = list(keys_defaults.keys())
+    if not keys:
+        return {}
+    if is_remote():
+        raws = _cmd(["MGET"] + [f"jobbot:{k}" for k in keys], timeout=15)
+        out = {}
+        if not isinstance(raws, list):
+            raws = [None] * len(keys)
+        for k, raw in zip(keys, raws):
+            if raw is None:
+                out[k] = keys_defaults[k]
+            else:
+                try:
+                    out[k] = json.loads(raw)
+                except Exception:
+                    out[k] = keys_defaults[k]
+        return out
+    return {k: get_json(k, d) for k, d in keys_defaults.items()}
+
+
 def set_json(key, data, mirror_local=True):
     txt = json.dumps(data, ensure_ascii=False)
     remote = is_remote()
@@ -100,8 +135,8 @@ def set_json(key, data, mirror_local=True):
             json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def get_web_pause_state():
-    info = get_json("web_paused", {"paused": False, "at": ""})
+def get_web_pause_state(raw_info=None):
+    info = get_json("web_paused", {"paused": False, "at": ""}) if raw_info is None else raw_info
     if not isinstance(info, dict):
         return {"paused": False, "at": ""}
     return {"paused": bool(info.get("paused", False)), "at": info.get("at", "")}
@@ -126,9 +161,10 @@ def get_queue():
 
 def clear_queue():
     set_json("queue", [], mirror_local=False)
+    clear_fast_queue()
 
 
-def push_task(task_type, ws="miltech", payload=None, label=""):
+def push_task(task_type, ws="miltech", payload=None, label="", priority=False):
     q = get_queue()
     task = {
         "id": f"t_{int(time.time() * 1000)}",
@@ -139,7 +175,10 @@ def push_task(task_type, ws="miltech", payload=None, label=""):
         "created_at": now_hms(),
         "created_ts": time.time(),
     }
-    q.append(task)
+    if priority:
+        q.insert(0, task)
+    else:
+        q.append(task)
     set_json("queue", q, mirror_local=False)
     return task
 
@@ -153,18 +192,69 @@ def pop_task():
     return task
 
 
+# --- Fast-lane atomic queue for interactive user clicks (fill_form) ---
+def push_fast_task(task_type, ws="miltech", payload=None, label=""):
+    task = {
+        "id": f"f_{int(time.time() * 1000)}",
+        "type": task_type,
+        "ws": ws,
+        "payload": payload or {},
+        "label": label,
+        "created_at": now_hms(),
+        "created_ts": time.time(),
+    }
+    if is_remote():
+        _cmd(["RPUSH", "jobbot:fast_queue", json.dumps(task, ensure_ascii=False)], timeout=8)
+    else:
+        fq = get_json("fast_queue_local", [])
+        fq.append(task)
+        set_json("fast_queue_local", fq, mirror_local=True)
+    return task
+
+
+def pop_fast_task():
+    if is_remote():
+        raw = _cmd(["LPOP", "jobbot:fast_queue"], timeout=8)
+        if not raw:
+            return None
+        try:
+            return json.loads(raw)
+        except Exception:
+            return None
+    fq = get_json("fast_queue_local", [])
+    if not fq:
+        return None
+    t = fq.pop(0)
+    set_json("fast_queue_local", fq, mirror_local=True)
+    return t
+
+
+def clear_fast_queue():
+    if is_remote():
+        try:
+            _cmd(["DEL", "jobbot:fast_queue"], timeout=8)
+        except Exception:
+            pass
+    else:
+        set_json("fast_queue_local", [], mirror_local=True)
+
+
 def set_active_task(info):
     set_json("active_task", info or {}, mirror_local=False)
 
 
-def get_active_task():
-    info = get_json("active_task", {})
-    if not info or not info.get("id"):
+def parse_active_task(info):
+    if not isinstance(info, dict) or not info.get("id"):
         return None
-    ts = info.get("updated_ts") or info.get("started_ts") or 0
+    out = dict(info)
+    ts = out.get("updated_ts") or out.get("started_ts") or 0
     if ts and (time.time() - ts) > 600:
-        info["stale"] = True
-    return info
+        out["stale"] = True
+    return out
+
+
+def get_active_task():
+    return parse_active_task(get_json("active_task", {}))
 
 
 def add_history(entry):
@@ -207,8 +297,7 @@ def touch_mac_ping(chrome_ok=None, flash_ok=None, agy_ok=None, tg_ok=None, ai_ba
     }, mirror_local=False)
 
 
-def get_mac_status():
-    info = get_json("mac_ping", {})
+def parse_mac_status(info):
     if not isinstance(info, dict):
         info = {}
     ts = info.get("ts", 0)
@@ -223,6 +312,10 @@ def get_mac_status():
         "ai_backend": info.get("ai_backend", "agy") if online else "",
         "note": info.get("note", ""),
     }
+
+
+def get_mac_status():
+    return parse_mac_status(get_json("mac_ping", {}))
 
 
 def get_self_report():
@@ -256,7 +349,6 @@ def add_reject_feedback(ws, job_id, title, reason, source="", ai_score=""):
     if not reason:
         return get_reject_feedback()
     items = get_reject_feedback()
-    # Avoid duplicate entry for the same job_id
     items = [x for x in items if not (isinstance(x, dict) and str(x.get("id")) == str(job_id) and x.get("ws") == ws)]
     items.insert(0, {
         "ws": ws,
@@ -294,7 +386,6 @@ def save_cv_blob(rel_path, b64_str):
         return
     key = _cv_key(rel_path)
     if is_remote():
-        # Store with 30-day TTL or plain SET in Upstash
         _cmd(["SET", f"jobbot:{key}", b64_str])
     else:
         p = _local_path(key.replace("/", "_"))

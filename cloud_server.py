@@ -1,4 +1,4 @@
-import base64, json, os, threading, time
+import base64, gzip, json, os, threading, time
 from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -17,8 +17,8 @@ LOCK = threading.Lock()
 STATE_FLAGS = {"scan_miltech": False, "scan_agro": False, "ai_running": False, "send_running": False}
 
 
-def get_quota_status():
-    q = storage.get_json("quota", DEFAULT_QUOTA.copy())
+def _compute_quota_status(q_raw):
+    q = dict(q_raw) if isinstance(q_raw, dict) else DEFAULT_QUOTA.copy()
     for k, v in DEFAULT_QUOTA.items():
         q.setdefault(k, v)
     now = storage.now_kyiv()
@@ -51,6 +51,41 @@ def get_quota_status():
         "next_slot": next_slot,
     })
     return q
+
+
+def get_quota_status():
+    return _compute_quota_status(storage.get_json("quota", DEFAULT_QUOTA.copy()))
+
+
+def _slim_jobs_for_ui(jobs):
+    """Strips heavy unused blobs (full_desc of rejected cards, nested CV JSON dicts) on the fly to make /api/state ~5x smaller."""
+    out = []
+    for j in jobs or []:
+        if not isinstance(j, dict):
+            continue
+        st = j.get("status")
+        if st == "rejected":
+            out.append({
+                "id": j.get("id"),
+                "status": st,
+                "source": j.get("source"),
+                "source_type": j.get("source_type"),
+                "title": j.get("title"),
+                "url": j.get("url"),
+                "real_url": j.get("real_url"),
+                "ai_score": j.get("ai_score"),
+                "ai_summary": j.get("ai_summary"),
+                "reject_reason": j.get("reject_reason", ""),
+                "found_at": j.get("found_at"),
+            })
+        else:
+            c = dict(j)
+            if "cv_tailored_data" in c:
+                c["cv_tailored_data"] = bool(c["cv_tailored_data"])
+            if "cv_prev_data" in c:
+                c["cv_prev_data"] = bool(c["cv_prev_data"])
+            out.append(c)
+    return out
 
 
 def enqueue_unique(task_type, ws="miltech", payload=None):
@@ -87,6 +122,26 @@ def apply_ai_items(ws, items):
                 j["cv_tweak"] = bool(p["cv_tweak"])
             j["profile_ver"] = config.PROFILE_VERSION
         storage.set_json(f"jobs:{ws}", jobs)
+
+
+def _persist_job_fields_bg(w, jid, fields):
+    def _w():
+        try:
+            with LOCK:
+                jobs = storage.get_json(f"jobs:{w}", [])
+                changed = False
+                for j in jobs:
+                    if str(j.get("id")) == str(jid):
+                        for k, v in fields.items():
+                            if v is not None and j.get(k) != v:
+                                j[k] = v
+                                changed = True
+                        break
+                if changed:
+                    storage.set_json(f"jobs:{w}", jobs)
+        except Exception:
+            pass
+    threading.Thread(target=_w, daemon=True).start()
 
 
 def trigger_scan_bg(ws, auto_ai=True):
@@ -136,12 +191,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _send(self, code, ctype, data, extra_headers=None):
+    def _send(self, code, ctype, data, extra_headers=None, allow_gzip=False):
         raw = data if isinstance(data, bytes) else data.encode("utf-8")
+        headers = dict(extra_headers or {})
+        if allow_gzip and len(raw) > 2048 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+            raw = gzip.compress(raw, compresslevel=5)
+            headers["Content-Encoding"] = "gzip"
+            headers["Vary"] = "Accept-Encoding"
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(raw)))
-        for k, v in (extra_headers or {}).items():
+        for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
@@ -186,13 +246,26 @@ class Handler(BaseHTTPRequestHandler):
             return
         ws = parse_qs(parsed.query).get("ws", ["miltech"])[0]
         if parsed.path == "/":
-            ui_path = UI_HTML
-            self._send(200, "text/html; charset=utf-8", open(ui_path, "r", encoding="utf-8").read())
+            self._send(200, "text/html; charset=utf-8", open(UI_HTML, "r", encoding="utf-8").read(), allow_gzip=True)
         elif parsed.path == "/api/state":
-            mac = storage.get_mac_status()
-            q_list = storage.get_queue()
-            active = storage.get_active_task()
-            wp = storage.get_web_pause_state()
+            # Single batched MGET call instead of 11 separate sequential Redis requests!
+            batch = storage.mget_json({
+                "mac_ping": {},
+                "queue": [],
+                "active_task": {},
+                "web_paused": {"paused": False, "at": ""},
+                f"jobs:{ws}": [],
+                "quota": DEFAULT_QUOTA.copy(),
+                "log": [],
+                "history": [],
+                "self_report": {},
+                "resumes_meta": {"files": ["resume.pdf"], "default": "resume.pdf"},
+                "reject_feedback": [],
+            })
+            mac = storage.parse_mac_status(batch["mac_ping"])
+            q_list = batch["queue"] if isinstance(batch["queue"], list) else []
+            active = storage.parse_active_task(batch["active_task"])
+            wp = storage.get_web_pause_state(batch["web_paused"])
             mac["queue_len"] = len(q_list)
             flags = dict(STATE_FLAGS)
             if active and not active.get("stale"):
@@ -204,10 +277,10 @@ class Handler(BaseHTTPRequestHandler):
             res = {
                 "version": config.APP_VERSION,
                 "profile_version": config.PROFILE_VERSION,
-                "jobs": storage.get_json(f"jobs:{ws}", []),
-                "quota": get_quota_status(),
+                "jobs": _slim_jobs_for_ui(batch[f"jobs:{ws}"]),
+                "quota": _compute_quota_status(batch["quota"]),
                 "flags": flags,
-                "log": storage.get_logs(),
+                "log": batch["log"] if isinstance(batch["log"], list) else [],
                 "cloud": True,
                 "role": role,
                 "mac": mac,
@@ -216,13 +289,13 @@ class Handler(BaseHTTPRequestHandler):
                 "web_paused_at": wp["at"],
                 "queue": q_list,
                 "active_task": active,
-                "history": storage.get_history(),
-                "self_report": storage.get_self_report(),
-                "resumes": storage.get_resumes_meta(),
+                "history": batch["history"] if isinstance(batch["history"], list) else [],
+                "self_report": batch["self_report"] if isinstance(batch["self_report"], dict) else {},
+                "resumes": batch["resumes_meta"] if isinstance(batch["resumes_meta"], dict) else {"files": ["resume.pdf"], "default": "resume.pdf"},
                 "hr_stages": config.HR_STAGES,
-                "reject_feedback": storage.get_reject_feedback(),
+                "reject_feedback": batch["reject_feedback"] if isinstance(batch["reject_feedback"], list) else [],
             }
-            self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False))
+            self._send(200, "application/json; charset=utf-8", json.dumps(res, ensure_ascii=False), {"Cache-Control": "no-store"}, allow_gzip=True)
         elif parsed.path == "/api/cv_html":
             qs = parse_qs(parsed.query)
             jid = (qs.get("id", [""])[0] or "").strip()
@@ -364,8 +437,24 @@ class Handler(BaseHTTPRequestHandler):
                 storage.append_log("↩ Резюме відкочено до попередньої версії (PDF перезбирається на Mac).")
             resp = {"ok": ok_rb}
         elif parsed.path == "/api/fill_form":
-            storage.push_task("fill_form", body.get("ws", ws), {"id": body.get("id", "")}, label=config.TASK_LABELS["fill_form"])
-            storage.append_log("⚡ Автозаповнення зовнішньої форми додано в чергу для Mac.")
+            w = body.get("ws", ws)
+            jid = str(body.get("id", ""))
+            task_payload = {"id": jid}
+            save_fields = {}
+            if "letter" in body and body["letter"] is not None:
+                task_payload["letter"] = str(body["letter"])
+                save_fields["letter"] = str(body["letter"])
+            if body.get("selected_resume"):
+                task_payload["selected_resume"] = str(body["selected_resume"])
+                save_fields["selected_resume"] = str(body["selected_resume"])
+            # Atomic 1-call push to fast_queue so Mac opens Chrome immediately (even if AI is busy!)
+            storage.push_fast_task("fill_form", w, task_payload, label=config.TASK_LABELS["fill_form"])
+            if save_fields:
+                _persist_job_fields_bg(w, jid, save_fields)
+            threading.Thread(
+                target=lambda: storage.append_log("⚡ Автозаповнення форми передано на Mac (швидкий канал)."),
+                daemon=True,
+            ).start()
         elif parsed.path == "/api/self_improve":
             if enqueue_unique("self_improve", ws, {"send_telegram": bool(body.get("send_telegram", False))}):
                 storage.append_log("🧠 Аудит Self-Check + Self-Improve додано в чергу.")
@@ -381,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/submit":
             ids = body.get("ids", [])
             if ids:
-                storage.push_task("submit", body.get("ws", ws), {"ids": ids}, label=f"Відправка {len(ids)} відгук(ів)")
+                storage.push_task("submit", body.get("ws", ws), {"ids": ids}, label=f"Відправка {len(ids)} відгук(ів)", priority=True)
                 storage.append_log(f"⏳ У чергу для Mac додано відправку {len(ids)} відгук(ів).")
         elif parsed.path == "/api/backup":
             enqueue_unique("backup", ws)
