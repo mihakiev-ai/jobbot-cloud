@@ -55,7 +55,13 @@ def get_quota_status():
 
 def enqueue_unique(task_type, ws="miltech", payload=None):
     q = storage.get_queue()
-    if task_type in ("ai_triage", "ai_enrich", "re_triage", "check_links", "flash_discover", "self_improve", "backup"):
+    act = storage.get_active_task()
+    if task_type in ("self_improve", "backup"):
+        if any(t.get("type") == task_type for t in q):
+            return False
+        if act and not act.get("stale") and act.get("type") == task_type:
+            return False
+    elif task_type in ("ai_triage", "ai_enrich", "re_triage", "check_links", "flash_discover"):
         if any(t.get("type") == task_type and t.get("ws") == ws for t in q):
             return False
     storage.push_task(task_type, ws, payload or {}, label=config.TASK_LABELS.get(task_type, task_type))
@@ -180,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         ws = parse_qs(parsed.query).get("ws", ["miltech"])[0]
         if parsed.path == "/":
-            ui_path = UI_HTML if os.path.exists(UI_HTML) else os.path.join(BASE_DIR, "ui_v3.html")
+            ui_path = UI_HTML
             self._send(200, "text/html; charset=utf-8", open(ui_path, "r", encoding="utf-8").read())
         elif parsed.path == "/api/state":
             mac = storage.get_mac_status()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>JobBot v5.13 — MilTech &amp; Агро</title>
+<title>JobBot v5.14 — MilTech &amp; Агро</title>
 <style>
 :root {
   --bg: #0B1120;
@@ -1322,7 +1322,7 @@ function renderQueueModal() {
   const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
   const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
   const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
-  const profTxt = `v${esc(LAST_STATE.version || '5.13')} (${esc(LAST_STATE.profile_version || '')})`;
+  const profTxt = `v${esc(LAST_STATE.version || '5.14')} (${esc(LAST_STATE.profile_version || '')})`;
 
   let html = `<div class="status-grid">
     <div class="stat-tile"><div class="k">Mac-курʼєр</div><div class="v">${macTxt}</div></div>

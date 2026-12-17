@@ -66,10 +66,6 @@ FORM_HOSTS = (
 )
 
 
-def get_jooble_key():
-    return (os.environ.get("JOOBLE_API_KEY") or "").strip().strip('"').strip("'")
-
-
 def load_seen():
     try:
         return set(storage.get_json("seen", []))
@@ -271,69 +267,6 @@ def enrich_job_page(url, timeout=12):
     except Exception:
         pass
     return out
-
-
-def scan_jooble(workspace="agro"):
-    key = get_jooble_key()
-    if not key:
-        return []
-    url = f"https://ua.jooble.org/api/{key}"
-    queries = (
-        [
-            ("операційний менеджер агро", "Київ"),
-            ("проєктний менеджер агро", "Київ"),
-            ("агродрон БПЛА агро", "Україна"),
-            ("менеджер розвитку сільгосптехніка", "Київ"),
-        ]
-        if workspace == "agro"
-        else [
-            ("operations project manager БПЛА miltech", "Київ"),
-            ("business development defense UAV", "Київ"),
-        ]
-    )
-    items, seen_u = [], set()
-    for kw, loc in queries:
-        try:
-            r = requests.post(
-                url,
-                json={"keywords": kw, "location": loc, "page": "1"},
-                headers={"Content-Type": "application/json"},
-                timeout=12,
-            )
-            if r.status_code != 200:
-                continue
-            for j in r.json().get("jobs") or []:
-                link = (j.get("link") or "").strip()
-                if not link or link.lower() in seen_u:
-                    continue
-                seen_u.add(link.lower())
-                title = strip_html(j.get("title") or "")
-                comp = strip_html(j.get("company") or "")
-                city = strip_html(j.get("location") or "")
-                sal = strip_html(j.get("salary") or "")
-                snip = strip_html(j.get("snippet") or "")
-                if "droneua" in (comp + " " + title).lower():
-                    continue
-                full_title = title
-                if comp and comp.lower() not in full_title.lower():
-                    full_title = f"{full_title} в {comp}"
-                if city and city.lower() not in full_title.lower():
-                    full_title = f"{full_title}, {city}"
-                if is_noise(full_title, workspace):
-                    continue
-                desc = (f"[{sal}] " if sal else "") + snip
-                jid = f"jbl_{j.get('id')}" if j.get("id") is not None else None
-                items.append({
-                    "source": "Jooble API",
-                    "source_type": "EXTERNAL",
-                    "title": full_title[:150],
-                    "url": link,
-                    "desc": desc[:1000],
-                    "ext_id": jid,
-                })
-        except Exception:
-            continue
-    return items
 
 
 def scan_telegram_miltech():

@@ -1,7 +1,7 @@
-# Single source of truth for JobBot v5.11: profile, master CV, prompts, stop-rules, labels.
+# Single source of truth for JobBot v5.14: profile, master CV, prompts, stop-rules, labels.
 # Security: NEVER store passwords, API keys, or tokens here — use .env / Render Environment Variables.
 
-APP_VERSION = "5.13"
+APP_VERSION = "5.14"
 PROFILE_VERSION = "2026-12-17-v3"
 
 TASK_LABELS = {
