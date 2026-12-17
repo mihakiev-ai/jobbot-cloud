@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>JobBot v5.14 — MilTech &amp; Агро</title>
+<title>JobBot v5.15 — MilTech &amp; Агро</title>
 <style>
 :root {
   --bg: #0B1120;
@@ -950,7 +950,9 @@ function renderCards() {
       </div>` : (isAdmin ? `
       <div class="card-actions">
         ${isDou
-          ? `<button class="btn btn-green btn-main" onclick="submitJobs(['${esc(jid)}'])">🚀 Надіслати відгук (DOU)</button>`
+          ? `<button class="btn btn-cyan btn-main" onclick="fillExternalForm('${esc(jid)}')">⚡ Відкрити й заповнити (DOU)</button>
+             <button class="btn btn-green btn-half" onclick="submitJobs(['${esc(jid)}'])">🚀 Надіслати авто</button>
+             <button class="btn btn-soft btn-half" onclick="updateJob('${esc(jid)}',{status:'sent'})">✅ Подано</button>`
           : `<button class="btn btn-cyan btn-main" onclick="fillExternalForm('${esc(jid)}')">⚡ Заповнити форму на Mac</button>
              <button class="btn btn-soft btn-half" onclick="openAndCopy('${esc(jid)}','${esc(link)}')">🔗 Відкрити + лист</button>
              <button class="btn btn-soft btn-half" onclick="updateJob('${esc(jid)}',{status:'sent'})">✅ Подано</button>`}
@@ -1178,13 +1180,26 @@ async function rollbackCV(id) {
   setTimeout(() => loadAll(true), 600);
 }
 
+async function ensureLetterSaved(id) {
+  const ta = document.getElementById('ta_' + id);
+  if (!ta) return;
+  const j = JOBS.find(x => String(x.id) === String(id));
+  if (!j || (j.letter || '') !== ta.value) {
+    await updateJob(id, { letter: ta.value }, true);
+  }
+}
+
 async function fillExternalForm(id) {
+  await ensureLetterSaved(id);
   await apiPost('/api/fill_form', { id, ws: WS });
-  toast('⚡ Mac відкриває та заповнює форму (лист також у буфері)...');
+  toast('⚡ Mac відкриває та заповнює форму без відправки — перевір у Chrome...');
   setTimeout(() => loadAll(true), 800);
 }
 
 async function submitJobs(ids) {
+  for (const id of ids) {
+    await ensureLetterSaved(id);
+  }
   await apiPost('/api/submit', { ids, ws: WS });
   ids.forEach(id => SELECTED_IDS.delete(String(id)));
   updateBatchBar();
@@ -1322,7 +1337,7 @@ function renderQueueModal() {
   const flsTxt = mac.online ? (mac.flash_ok ? '⚡ Підключено' : '🟠 Немає ключа') : '⚪ Чекає Mac';
   const agyTxt = !mac.online ? '⚪ Чекає Mac' : (mac.agy_ok ? '🟢 agy (фон, без Chrome)' : (mac.flash_ok ? '🟡 Резерв: Gemini API' : '🔴 Виконай agy login'));
   const tgTxt = LAST_STATE.tg_ok ? '🟢 Активний (8+/10 + 21:00)' : '⚪ Опціонально (.env)';
-  const profTxt = `v${esc(LAST_STATE.version || '5.14')} (${esc(LAST_STATE.profile_version || '')})`;
+  const profTxt = `v${esc(LAST_STATE.version || '5.15')} (${esc(LAST_STATE.profile_version || '')})`;
 
   let html = `<div class="status-grid">
     <div class="stat-tile"><div class="k">Mac-курʼєр</div><div class="v">${macTxt}</div></div>
